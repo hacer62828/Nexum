@@ -46,6 +46,7 @@
 #include "ui_MainWindow.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFileInfo>
 #include <QUrl>
 #include <QUrlQuery>
@@ -158,48 +159,67 @@ QList<BedrockAppEntry> findInstalledBedrockApps()
 {
     QList<BedrockAppEntry> apps;
 #ifdef Q_OS_WIN
+    // First look in Nexum's portable game folder. Only known Bedrock executable
+    // names are accepted; unrelated executables in that folder are never launched.
+    const QString bedrockFolder = QDir(QCoreApplication::applicationDirPath()).filePath("minecraft-bedrock");
+    if (QDir(bedrockFolder).exists()) {
+        const QStringList executableNames = {
+            "Minecraft.Windows.exe", "MinecraftBedrock.exe", "Minecraft.exe"
+        };
+        QDirIterator it(bedrockFolder, executableNames, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString executable = it.next();
+            const QString relativePath = QDir(bedrockFolder).relativeFilePath(executable);
+            apps.append({ QObject::tr("Bedrock (portable folder): %1").arg(relativePath),
+                          "exe:" + QDir::toNativeSeparators(executable) });
+        }
+    }
+
+    // UWP/MSIX apps must be launched through their registered AppUserModelID.
+    // Explorer's AppsFolder activation is the supported Windows activation path.
     QProcess process;
     process.start("powershell.exe", {
         "-NoProfile", "-NonInteractive", "-Command",
-        "Get-StartApps | Where-Object { $_.Name -match 'Minecraft' } | Select-Object Name, AppID | ConvertTo-Json -Compress"
+        "Get-StartApps | Where-Object { $_.Name -match 'Minecraft' -and $_.Name -notmatch 'Launcher' } | Select-Object Name, AppID | ConvertTo-Json -Compress"
     });
-    if (!process.waitForStarted(3000) || !process.waitForFinished(8000) || process.exitStatus() != QProcess::NormalExit ||
-        process.exitCode() != 0) {
-        return apps;
-    }
+    if (process.waitForStarted(3000) && process.waitForFinished(8000) &&
+        process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0) {
+        const auto document = QJsonDocument::fromJson(process.readAllStandardOutput());
+        QJsonArray rows;
+        if (document.isArray()) {
+            rows = document.array();
+        } else if (document.isObject()) {
+            rows.append(document.object());
+        }
 
-    const auto document = QJsonDocument::fromJson(process.readAllStandardOutput());
-    QJsonArray rows;
-    if (document.isArray()) {
-        rows = document.array();
-    } else if (document.isObject()) {
-        rows.append(document.object());
-    }
-
-    for (const auto& value : rows) {
-        const auto object = value.toObject();
-        const QString name = object.value("Name").toString();
-        const QString appId = object.value("AppID").toString();
-        if (!name.isEmpty() && !appId.isEmpty() && name.contains("Minecraft", Qt::CaseInsensitive) &&
-            !name.contains("Launcher", Qt::CaseInsensitive)) {
-            apps.append({ name, appId });
+        for (const auto& value : rows) {
+            const auto object = value.toObject();
+            const QString name = object.value("Name").toString();
+            const QString appId = object.value("AppID").toString();
+            if (!name.isEmpty() && !appId.isEmpty()) {
+                apps.append({ QObject::tr("%1 (UWP)").arg(name), "uwp:" + appId });
+            }
         }
     }
 #endif
     return apps;
 }
 
-bool launchBedrockApp(const QString& appId)
+bool launchBedrockApp(const QString& target)
 {
 #ifdef Q_OS_WIN
-    if (appId.isEmpty()) {
-        return false;
+    if (target.startsWith("exe:")) {
+        const QString executable = target.mid(4);
+        return QFileInfo::exists(executable) && QProcess::startDetached(executable, {}, QFileInfo(executable).absolutePath());
     }
-    return QProcess::startDetached("explorer.exe", { "shell:AppsFolder/" + appId });
+    if (target.startsWith("uwp:")) {
+        const QString appId = target.mid(4);
+        return !appId.isEmpty() && QProcess::startDetached("explorer.exe", { "shell:AppsFolder/" + appId });
+    }
 #else
-    Q_UNUSED(appId);
-    return false;
+    Q_UNUSED(target);
 #endif
+    return false;
 }
 
 QString profileInUseFilter(const QString& profile, bool used)
@@ -451,7 +471,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         bedrockTitleFont.setBold(true);
         bedrockTitle->setFont(bedrockTitleFont);
         auto* bedrockDescription = new QLabel(
-            tr("Installed native Windows Bedrock applications appear here. Bedrock data is kept separately in Nexum/bedrock."),
+            tr("Nexum checks the minecraft-bedrock folder beside Nexum.exe for a Bedrock executable, and also checks registered Windows UWP apps. Java runtimes are only used by Java Edition."),
             bedrockPanel);
         bedrockDescription->setWordWrap(true);
         auto* bedrockList = new QListWidget(bedrockPanel);
@@ -479,10 +499,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
                 item->setData(Qt::UserRole, app.appId);
             }
             if (apps.isEmpty()) {
-                bedrockStatus->setText(QObject::tr("No registered Minecraft for Windows app was found."));
+                bedrockStatus->setText(QObject::tr("No Bedrock executable was found in minecraft-bedrock and no registered Minecraft UWP app was found."));
                 playBedrockButton->setEnabled(false);
             } else {
-                bedrockStatus->setText(QObject::tr("%1 Minecraft app(s) detected.").arg(apps.size()));
+                bedrockStatus->setText(QObject::tr("%1 Bedrock launch target(s) detected.").arg(apps.size()));
                 bedrockList->setCurrentRow(0);
                 playBedrockButton->setEnabled(true);
             }
