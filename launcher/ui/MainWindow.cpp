@@ -75,6 +75,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QShortcut>
 #include <QStatusBar>
 #include <QTextEdit>
@@ -179,7 +180,8 @@ QList<BedrockAppEntry> findInstalledBedrockApps()
         const auto object = value.toObject();
         const QString name = object.value("Name").toString();
         const QString appId = object.value("AppID").toString();
-        if (!name.isEmpty() && !appId.isEmpty() && name.contains("Minecraft", Qt::CaseInsensitive)) {
+        if (!name.isEmpty() && !appId.isEmpty() && name.contains("Minecraft", Qt::CaseInsensitive) &&
+            !name.contains("Launcher", Qt::CaseInsensitive)) {
             apps.append({ name, appId });
         }
     }
@@ -499,18 +501,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
             QDesktopServices::openUrl(QUrl::fromLocalFile(bedrockRoot));
         });
         connect(sidebarToggle, &QPushButton::clicked, this, [editionSidebar, sidebarToggle, javaButton, bedrockButton]() {
-            const bool show = javaButton->isHidden();
-            javaButton->setVisible(show);
-            bedrockButton->setVisible(show);
-            editionSidebar->setFixedWidth(show ? 150 : 44);
-            sidebarToggle->setText(show ? QObject::tr("Hide") : QObject::tr("Show"));
-            if (!show) {
-                javaButton->setText(QStringLiteral("J"));
-                bedrockButton->setText(QStringLiteral("B"));
-            } else {
-                javaButton->setText(QObject::tr("Java Edition"));
-                bedrockButton->setText(QObject::tr("Bedrock Edition"));
-            }
+            const bool expand = editionSidebar->width() <= 50;
+            editionSidebar->setFixedWidth(expand ? 150 : 44);
+            sidebarToggle->setText(expand ? QObject::tr("Hide") : QObject::tr("Show"));
+            javaButton->setText(expand ? QObject::tr("Java Edition") : QStringLiteral("J"));
+            bedrockButton->setText(expand ? QObject::tr("Bedrock Edition") : QStringLiteral("B"));
         });
         connect(javaButton, &QPushButton::clicked, this, [editionStack, javaButton, bedrockButton]() {
             editionStack->setCurrentIndex(0);
