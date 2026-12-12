@@ -67,6 +67,14 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProgressDialog>
+#include <QProcess>
+#include <QPushButton>
+#include <QStackedWidget>
+#include <QListWidget>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QCoreApplication>
 #include <QShortcut>
 #include <QStatusBar>
 #include <QTextEdit>
@@ -135,6 +143,63 @@
 #include "MMCTime.h"
 
 namespace {
+struct BedrockAppEntry {
+    QString name;
+    QString appId;
+};
+
+QString bedrockDataRoot()
+{
+    return QDir(QCoreApplication::applicationDirPath()).filePath("bedrock");
+}
+
+QList<BedrockAppEntry> findInstalledBedrockApps()
+{
+    QList<BedrockAppEntry> apps;
+#ifdef Q_OS_WIN
+    QProcess process;
+    process.start("powershell.exe", {
+        "-NoProfile", "-NonInteractive", "-Command",
+        "Get-StartApps | Where-Object { $_.Name -match 'Minecraft' } | Select-Object Name, AppID | ConvertTo-Json -Compress"
+    });
+    if (!process.waitForStarted(3000) || !process.waitForFinished(8000) || process.exitStatus() != QProcess::NormalExit ||
+        process.exitCode() != 0) {
+        return apps;
+    }
+
+    const auto document = QJsonDocument::fromJson(process.readAllStandardOutput());
+    QJsonArray rows;
+    if (document.isArray()) {
+        rows = document.array();
+    } else if (document.isObject()) {
+        rows.append(document.object());
+    }
+
+    for (const auto& value : rows) {
+        const auto object = value.toObject();
+        const QString name = object.value("Name").toString();
+        const QString appId = object.value("AppID").toString();
+        if (!name.isEmpty() && !appId.isEmpty() && name.contains("Minecraft", Qt::CaseInsensitive)) {
+            apps.append({ name, appId });
+        }
+    }
+#endif
+    return apps;
+}
+
+bool launchBedrockApp(const QString& appId)
+{
+#ifdef Q_OS_WIN
+    if (appId.isEmpty()) {
+        return false;
+    }
+    return QProcess::startDetached("explorer.exe", { "shell:AppsFolder/" + appId });
+#else
+    Q_UNUSED(appId);
+    return false;
+#endif
+}
+
 QString profileInUseFilter(const QString& profile, bool used)
 {
     if (used) {
@@ -345,7 +410,123 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         creditLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         creditLabel->setStyleSheet("color: palette(mid); font-size: 10px; padding: 2px 4px;");
         instancePanelLayout->addWidget(creditLabel);
-        ui->horizontalLayout->addWidget(instancePanel);
+
+        // Nexum's edition switcher keeps Java instances and native Windows Bedrock
+        // installations in separate views. Bedrock app IDs are queried from Windows
+        // instead of being hard-coded, since package family IDs vary by distribution.
+        const QString bedrockRoot = bedrockDataRoot();
+        QDir().mkpath(QDir(bedrockRoot).filePath("instances"));
+        QDir().mkpath(QDir(bedrockRoot).filePath("downloads"));
+
+        auto* editionSidebar = new QWidget(ui->centralWidget);
+        editionSidebar->setObjectName("editionSidebar");
+        editionSidebar->setFixedWidth(150);
+        auto* sidebarLayout = new QVBoxLayout(editionSidebar);
+        sidebarLayout->setContentsMargins(6, 8, 6, 8);
+        sidebarLayout->setSpacing(6);
+
+        auto* sidebarToggle = new QPushButton(tr("Hide menu"), editionSidebar);
+        auto* javaButton = new QPushButton(tr("Java Edition"), editionSidebar);
+        auto* bedrockButton = new QPushButton(tr("Bedrock Edition"), editionSidebar);
+        javaButton->setCheckable(true);
+        bedrockButton->setCheckable(true);
+        javaButton->setChecked(true);
+        sidebarLayout->addWidget(sidebarToggle);
+        sidebarLayout->addWidget(javaButton);
+        sidebarLayout->addWidget(bedrockButton);
+        sidebarLayout->addStretch(1);
+
+        auto* editionStack = new QStackedWidget(ui->centralWidget);
+        editionStack->addWidget(instancePanel);
+
+        auto* bedrockPanel = new QWidget(editionStack);
+        auto* bedrockLayout = new QVBoxLayout(bedrockPanel);
+        bedrockLayout->setContentsMargins(12, 12, 12, 12);
+        bedrockLayout->setSpacing(10);
+        auto* bedrockTitle = new QLabel(tr("Minecraft Bedrock for Windows"), bedrockPanel);
+        QFont bedrockTitleFont = bedrockTitle->font();
+        bedrockTitleFont.setPointSize(bedrockTitleFont.pointSize() + 3);
+        bedrockTitleFont.setBold(true);
+        bedrockTitle->setFont(bedrockTitleFont);
+        auto* bedrockDescription = new QLabel(
+            tr("Installed native Windows Bedrock applications appear here. Bedrock data is kept separately in Nexum/bedrock."),
+            bedrockPanel);
+        bedrockDescription->setWordWrap(true);
+        auto* bedrockList = new QListWidget(bedrockPanel);
+        bedrockList->setObjectName("bedrockInstallations");
+        auto* bedrockStatus = new QLabel(bedrockPanel);
+        auto* refreshBedrockButton = new QPushButton(tr("Refresh installations"), bedrockPanel);
+        auto* playBedrockButton = new QPushButton(tr("Play Bedrock"), bedrockPanel);
+        auto* openBedrockFolderButton = new QPushButton(tr("Open Bedrock folder"), bedrockPanel);
+        bedrockLayout->addWidget(bedrockTitle);
+        bedrockLayout->addWidget(bedrockDescription);
+        bedrockLayout->addWidget(bedrockList, 1);
+        bedrockLayout->addWidget(bedrockStatus);
+        auto* bedrockActions = new QHBoxLayout();
+        bedrockActions->addWidget(refreshBedrockButton);
+        bedrockActions->addWidget(playBedrockButton);
+        bedrockActions->addWidget(openBedrockFolderButton);
+        bedrockLayout->addLayout(bedrockActions);
+        editionStack->addWidget(bedrockPanel);
+
+        auto refreshBedrockList = [bedrockList, bedrockStatus, playBedrockButton]() {
+            bedrockList->clear();
+            const auto apps = findInstalledBedrockApps();
+            for (const auto& app : apps) {
+                auto* item = new QListWidgetItem(app.name, bedrockList);
+                item->setData(Qt::UserRole, app.appId);
+            }
+            if (apps.isEmpty()) {
+                bedrockStatus->setText(QObject::tr("No registered Minecraft for Windows app was found."));
+                playBedrockButton->setEnabled(false);
+            } else {
+                bedrockStatus->setText(QObject::tr("%1 Minecraft app(s) detected.").arg(apps.size()));
+                bedrockList->setCurrentRow(0);
+                playBedrockButton->setEnabled(true);
+            }
+        };
+        connect(refreshBedrockButton, &QPushButton::clicked, this, refreshBedrockList);
+        connect(bedrockList, &QListWidget::itemSelectionChanged, this, [bedrockList, playBedrockButton]() {
+            playBedrockButton->setEnabled(bedrockList->currentItem() != nullptr);
+        });
+        connect(playBedrockButton, &QPushButton::clicked, this, [bedrockList, bedrockStatus]() {
+            auto* item = bedrockList->currentItem();
+            if (!item || !launchBedrockApp(item->data(Qt::UserRole).toString())) {
+                bedrockStatus->setText(QObject::tr("Windows could not launch the selected Bedrock app."));
+            }
+        });
+        connect(openBedrockFolderButton, &QPushButton::clicked, this, [bedrockRoot]() {
+            QDesktopServices::openUrl(QUrl::fromLocalFile(bedrockRoot));
+        });
+        connect(sidebarToggle, &QPushButton::clicked, this, [editionSidebar, sidebarToggle, javaButton, bedrockButton]() {
+            const bool show = javaButton->isHidden();
+            javaButton->setVisible(show);
+            bedrockButton->setVisible(show);
+            editionSidebar->setFixedWidth(show ? 150 : 44);
+            sidebarToggle->setText(show ? QObject::tr("Hide") : QObject::tr("Show"));
+            if (!show) {
+                javaButton->setText(QStringLiteral("J"));
+                bedrockButton->setText(QStringLiteral("B"));
+            } else {
+                javaButton->setText(QObject::tr("Java Edition"));
+                bedrockButton->setText(QObject::tr("Bedrock Edition"));
+            }
+        });
+        connect(javaButton, &QPushButton::clicked, this, [editionStack, javaButton, bedrockButton]() {
+            editionStack->setCurrentIndex(0);
+            javaButton->setChecked(true);
+            bedrockButton->setChecked(false);
+        });
+        connect(bedrockButton, &QPushButton::clicked, this, [editionStack, javaButton, bedrockButton, refreshBedrockList]() {
+            editionStack->setCurrentIndex(1);
+            javaButton->setChecked(false);
+            bedrockButton->setChecked(true);
+            refreshBedrockList();
+        });
+        refreshBedrockList();
+
+        ui->horizontalLayout->addWidget(editionSidebar);
+        ui->horizontalLayout->addWidget(editionStack, 1);
     }
     // The cat background
     {
