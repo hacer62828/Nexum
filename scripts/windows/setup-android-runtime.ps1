@@ -1,8 +1,15 @@
 [CmdletBinding()]
 param(
-    [string]$SdkRoot = (Join-Path $env:LOCALAPPDATA "Nexum\android-sdk"),
     [string]$AvdName = "NexumBedrock"
 )
+
+# Keep the Android SDK, emulator, AVD data, and configuration beside Nexum.
+# This allows the Nexum folder to be moved to another drive or PC.
+$NexumRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$RuntimeRoot = Join-Path $NexumRoot "runtime\android"
+$SdkRoot = Join-Path $RuntimeRoot "sdk"
+$AndroidUserHome = Join-Path $RuntimeRoot "user-home"
+$AvdHome = Join-Path $RuntimeRoot "avd"
 
 $ErrorActionPreference = "Stop"
 $ToolsUrl = "https://dl.google.com/android/repository/commandlinetools-win-15859902_latest.zip"
@@ -20,11 +27,25 @@ function Invoke-SdkManager {
 }
 
 Write-Host "Nexum Android runtime setup" -ForegroundColor Cyan
+Write-Host "Portable runtime location: $RuntimeRoot"
 Write-Host "SDK location: $SdkRoot"
+Write-Host "AVD data location: $AvdHome"
 
+New-Item -ItemType Directory -Force -Path $RuntimeRoot, $AndroidUserHome, $AvdHome | Out-Null
+$env:ANDROID_SDK_ROOT = $SdkRoot
+$env:ANDROID_HOME = $SdkRoot
+$env:ANDROID_USER_HOME = $AndroidUserHome
+$env:ANDROID_AVD_HOME = $AvdHome
+
+# Prefer a JDK/JRE bundled inside Nexum. A system Java install remains a fallback.
+$BundledJava = Join-Path $NexumRoot "runtime\java\bin\java.exe"
+if (Test-Path $BundledJava) {
+    $env:JAVA_HOME = Split-Path (Split-Path $BundledJava -Parent) -Parent
+    $env:Path = (Join-Path $env:JAVA_HOME "bin") + ";" + $env:Path
+}
 $Java = Get-Command java -ErrorAction SilentlyContinue
 if (-not $Java) {
-    throw "Java 17 or newer was not found. Install Android Studio (which includes a Java runtime), or add a JDK 17+ to PATH, then run setup again."
+    throw "Java 17 or newer was not found. Place a portable JDK 17+ in runtime\java, or install a JDK 17+ and add it to PATH."
 }
 $JavaVersionText = (& java -version 2>&1 | Out-String)
 $VersionMatch = [regex]::Match($JavaVersionText, 'version "?(?<major>\d+)')
@@ -78,6 +99,7 @@ Write-Host ""
 Write-Host "Android runtime setup completed."
 Write-Host "AVD: $AvdName"
 Write-Host "SDK: $SdkRoot"
+Write-Host "AVD data: $AvdHome"
 Write-Host "Start it with:"
 Write-Host ('  "{0}" -avd {1} -no-snapshot-load' -f (Join-Path $SdkRoot "emulator\emulator.exe"), $AvdName)
 Write-Host ""
