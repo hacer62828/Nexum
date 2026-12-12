@@ -26,6 +26,11 @@ $Java = Get-Command java -ErrorAction SilentlyContinue
 if (-not $Java) {
     throw "Java 17 or newer was not found. Install Android Studio (which includes a Java runtime), or add a JDK 17+ to PATH, then run setup again."
 }
+$JavaVersionText = (& java -version 2>&1 | Out-String)
+$VersionMatch = [regex]::Match($JavaVersionText, 'version "?(?<major>\d+)')
+if (-not $VersionMatch.Success -or [int]$VersionMatch.Groups["major"].Value -lt 17) {
+    throw "Java 17 or newer is required. Detected: $JavaVersionText"
+}
 
 New-Item -ItemType Directory -Force -Path $SdkRoot | Out-Null
 $CmdlineTools = Join-Path $SdkRoot "cmdline-tools\latest"
