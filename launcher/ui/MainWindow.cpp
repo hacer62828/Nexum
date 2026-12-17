@@ -46,7 +46,6 @@
 #include "ui_MainWindow.h"
 
 #include <QDir>
-#include <QDirIterator>
 #include <QFileInfo>
 #include <QUrl>
 #include <QUrlQuery>
@@ -68,15 +67,6 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProgressDialog>
-#include <QProcess>
-#include <QPushButton>
-#include <QStackedWidget>
-#include <QListWidget>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QCoreApplication>
-#include <QDesktopServices>
 #include <QShortcut>
 #include <QStatusBar>
 #include <QTextEdit>
@@ -145,83 +135,6 @@
 #include "MMCTime.h"
 
 namespace {
-struct BedrockAppEntry {
-    QString name;
-    QString appId;
-};
-
-QString bedrockDataRoot()
-{
-    return QDir(QCoreApplication::applicationDirPath()).filePath("bedrock");
-}
-
-QList<BedrockAppEntry> findInstalledBedrockApps()
-{
-    QList<BedrockAppEntry> apps;
-#ifdef Q_OS_WIN
-    // First look in Nexum's portable game folder. Only known Bedrock executable
-    // names are accepted; unrelated executables in that folder are never launched.
-    const QString bedrockFolder = QDir(QCoreApplication::applicationDirPath()).filePath("minecraft-bedrock");
-    if (QDir(bedrockFolder).exists()) {
-        const QStringList executableNames = {
-            "Minecraft.Windows.exe", "MinecraftBedrock.exe", "Minecraft.exe"
-        };
-        QDirIterator it(bedrockFolder, executableNames, QDir::Files, QDirIterator::Subdirectories);
-        while (it.hasNext()) {
-            const QString executable = it.next();
-            const QString relativePath = QDir(bedrockFolder).relativeFilePath(executable);
-            apps.append({ QObject::tr("Bedrock (portable folder): %1").arg(relativePath),
-                          "exe:" + QDir::toNativeSeparators(executable) });
-        }
-    }
-
-    // UWP/MSIX apps must be launched through their registered AppUserModelID.
-    // Explorer's AppsFolder activation is the supported Windows activation path.
-    QProcess process;
-    process.start("powershell.exe", {
-        "-NoProfile", "-NonInteractive", "-Command",
-        "Get-StartApps | Where-Object { $_.Name -match 'Minecraft' -and $_.Name -notmatch 'Launcher' } | Select-Object Name, AppID | ConvertTo-Json -Compress"
-    });
-    if (process.waitForStarted(3000) && process.waitForFinished(8000) &&
-        process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0) {
-        const auto document = QJsonDocument::fromJson(process.readAllStandardOutput());
-        QJsonArray rows;
-        if (document.isArray()) {
-            rows = document.array();
-        } else if (document.isObject()) {
-            rows.append(document.object());
-        }
-
-        for (const auto& value : rows) {
-            const auto object = value.toObject();
-            const QString name = object.value("Name").toString();
-            const QString appId = object.value("AppID").toString();
-            if (!name.isEmpty() && !appId.isEmpty()) {
-                apps.append({ QObject::tr("%1 (UWP)").arg(name), "uwp:" + appId });
-            }
-        }
-    }
-#endif
-    return apps;
-}
-
-bool launchBedrockApp(const QString& target)
-{
-#ifdef Q_OS_WIN
-    if (target.startsWith("exe:")) {
-        const QString executable = target.mid(4);
-        return QFileInfo::exists(executable) && QProcess::startDetached(executable, {}, QFileInfo(executable).absolutePath());
-    }
-    if (target.startsWith("uwp:")) {
-        const QString appId = target.mid(4);
-        return !appId.isEmpty() && QProcess::startDetached("explorer.exe", { "shell:AppsFolder/" + appId });
-    }
-#else
-    Q_UNUSED(target);
-#endif
-    return false;
-}
-
 QString profileInUseFilter(const QString& profile, bool used)
 {
     if (used) {
@@ -432,116 +345,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         creditLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         creditLabel->setStyleSheet("color: palette(mid); font-size: 10px; padding: 2px 4px;");
         instancePanelLayout->addWidget(creditLabel);
-
-        // Nexum's edition switcher keeps Java instances and native Windows Bedrock
-        // installations in separate views. Bedrock app IDs are queried from Windows
-        // instead of being hard-coded, since package family IDs vary by distribution.
-        const QString bedrockRoot = bedrockDataRoot();
-        QDir().mkpath(QDir(bedrockRoot).filePath("instances"));
-        QDir().mkpath(QDir(bedrockRoot).filePath("downloads"));
-
-        auto* editionSidebar = new QWidget(ui->centralWidget);
-        editionSidebar->setObjectName("editionSidebar");
-        editionSidebar->setFixedWidth(150);
-        auto* sidebarLayout = new QVBoxLayout(editionSidebar);
-        sidebarLayout->setContentsMargins(6, 8, 6, 8);
-        sidebarLayout->setSpacing(6);
-
-        auto* sidebarToggle = new QPushButton(tr("Hide menu"), editionSidebar);
-        auto* javaButton = new QPushButton(tr("Java Edition"), editionSidebar);
-        auto* bedrockButton = new QPushButton(tr("Bedrock Edition"), editionSidebar);
-        javaButton->setCheckable(true);
-        bedrockButton->setCheckable(true);
-        javaButton->setChecked(true);
-        sidebarLayout->addWidget(sidebarToggle);
-        sidebarLayout->addWidget(javaButton);
-        sidebarLayout->addWidget(bedrockButton);
-        sidebarLayout->addStretch(1);
-
-        auto* editionStack = new QStackedWidget(ui->centralWidget);
-        editionStack->addWidget(instancePanel);
-
-        auto* bedrockPanel = new QWidget(editionStack);
-        auto* bedrockLayout = new QVBoxLayout(bedrockPanel);
-        bedrockLayout->setContentsMargins(12, 12, 12, 12);
-        bedrockLayout->setSpacing(10);
-        auto* bedrockTitle = new QLabel(tr("Minecraft Bedrock for Windows"), bedrockPanel);
-        QFont bedrockTitleFont = bedrockTitle->font();
-        bedrockTitleFont.setPointSize(bedrockTitleFont.pointSize() + 3);
-        bedrockTitleFont.setBold(true);
-        bedrockTitle->setFont(bedrockTitleFont);
-        auto* bedrockDescription = new QLabel(
-            tr("Nexum checks the minecraft-bedrock folder beside Nexum.exe for a Bedrock executable, and also checks registered Windows UWP apps. Java runtimes are only used by Java Edition."),
-            bedrockPanel);
-        bedrockDescription->setWordWrap(true);
-        auto* bedrockList = new QListWidget(bedrockPanel);
-        bedrockList->setObjectName("bedrockInstallations");
-        auto* bedrockStatus = new QLabel(bedrockPanel);
-        auto* refreshBedrockButton = new QPushButton(tr("Refresh installations"), bedrockPanel);
-        auto* playBedrockButton = new QPushButton(tr("Play Bedrock"), bedrockPanel);
-        auto* openBedrockFolderButton = new QPushButton(tr("Open Bedrock folder"), bedrockPanel);
-        bedrockLayout->addWidget(bedrockTitle);
-        bedrockLayout->addWidget(bedrockDescription);
-        bedrockLayout->addWidget(bedrockList, 1);
-        bedrockLayout->addWidget(bedrockStatus);
-        auto* bedrockActions = new QHBoxLayout();
-        bedrockActions->addWidget(refreshBedrockButton);
-        bedrockActions->addWidget(playBedrockButton);
-        bedrockActions->addWidget(openBedrockFolderButton);
-        bedrockLayout->addLayout(bedrockActions);
-        editionStack->addWidget(bedrockPanel);
-
-        auto refreshBedrockList = [bedrockList, bedrockStatus, playBedrockButton]() {
-            bedrockList->clear();
-            const auto apps = findInstalledBedrockApps();
-            for (const auto& app : apps) {
-                auto* item = new QListWidgetItem(app.name, bedrockList);
-                item->setData(Qt::UserRole, app.appId);
-            }
-            if (apps.isEmpty()) {
-                bedrockStatus->setText(QObject::tr("No Bedrock executable was found in minecraft-bedrock and no registered Minecraft UWP app was found."));
-                playBedrockButton->setEnabled(false);
-            } else {
-                bedrockStatus->setText(QObject::tr("%1 Bedrock launch target(s) detected.").arg(apps.size()));
-                bedrockList->setCurrentRow(0);
-                playBedrockButton->setEnabled(true);
-            }
-        };
-        connect(refreshBedrockButton, &QPushButton::clicked, this, refreshBedrockList);
-        connect(bedrockList, &QListWidget::itemSelectionChanged, this, [bedrockList, playBedrockButton]() {
-            playBedrockButton->setEnabled(bedrockList->currentItem() != nullptr);
-        });
-        connect(playBedrockButton, &QPushButton::clicked, this, [bedrockList, bedrockStatus]() {
-            auto* item = bedrockList->currentItem();
-            if (!item || !launchBedrockApp(item->data(Qt::UserRole).toString())) {
-                bedrockStatus->setText(QObject::tr("Windows could not launch the selected Bedrock app."));
-            }
-        });
-        connect(openBedrockFolderButton, &QPushButton::clicked, this, [bedrockRoot]() {
-            QDesktopServices::openUrl(QUrl::fromLocalFile(bedrockRoot));
-        });
-        connect(sidebarToggle, &QPushButton::clicked, this, [editionSidebar, sidebarToggle, javaButton, bedrockButton]() {
-            const bool expand = editionSidebar->width() <= 50;
-            editionSidebar->setFixedWidth(expand ? 150 : 44);
-            sidebarToggle->setText(expand ? QObject::tr("Hide") : QObject::tr("Show"));
-            javaButton->setText(expand ? QObject::tr("Java Edition") : QStringLiteral("J"));
-            bedrockButton->setText(expand ? QObject::tr("Bedrock Edition") : QStringLiteral("B"));
-        });
-        connect(javaButton, &QPushButton::clicked, this, [editionStack, javaButton, bedrockButton]() {
-            editionStack->setCurrentIndex(0);
-            javaButton->setChecked(true);
-            bedrockButton->setChecked(false);
-        });
-        connect(bedrockButton, &QPushButton::clicked, this, [editionStack, javaButton, bedrockButton, refreshBedrockList]() {
-            editionStack->setCurrentIndex(1);
-            javaButton->setChecked(false);
-            bedrockButton->setChecked(true);
-            refreshBedrockList();
-        });
-        refreshBedrockList();
-
-        ui->horizontalLayout->addWidget(editionSidebar);
-        ui->horizontalLayout->addWidget(editionStack, 1);
+        ui->horizontalLayout->addWidget(instancePanel);
     }
     // The cat background
     {
