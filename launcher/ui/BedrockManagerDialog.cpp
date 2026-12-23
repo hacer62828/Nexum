@@ -5,6 +5,7 @@
 #include "settings/SettingsObject.h"
 
 #include <QByteArray>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -218,35 +219,167 @@ void BedrockManagerDialog::launchSelected()
 #ifdef Q_OS_WIN
     const QString manifestPath = QDir(folder).filePath("AppxManifest.xml");
     if (QFileInfo::exists(manifestPath)) {
-        QString escapedPath = folder;
-        escapedPath.replace("'", "''");
-        const QString script =
-            "$target = [System.IO.Path]::GetFullPath('" + escapedPath + "').TrimEnd([char]'\\');"
-            "$pkg = Get-AppxPackage -Name Microsoft.MinecraftUWP | Where-Object { "
-            "[System.IO.Path]::GetFullPath($_.InstallLocation).TrimEnd([char]'\\') -ieq $target } | Select-Object -First 1;"
-            "if ($null -eq $pkg) { throw 'No registered Minecraft Bedrock package matches the selected folder.' };"
-            "$manifest = Get-AppxPackageManifest -Package $pkg.PackageFullName;"
-            "$app = @($manifest.Package.Applications.Application)[0];"
-            "if ($null -eq $app) { throw 'The package manifest does not contain an application entry.' };"
-            "Start-Process ('shell:AppsFolder\\' + $pkg.PackageFamilyName + '!' + $app.Id)";
+        if (m_profileRunner && m_profileRunner->state() != QProcess::NotRunning) {
+            QMessageBox::warning(this, tr("Bedrock is already being managed"),
+                                 tr("Nexum is already running a Bedrock profile session. Close that game before starting another profile."));
+            return;
+        }
+
+        const QByteArray profileHash = QCryptographicHash::hash(item->text().toUtf8(), QCryptographicHash::Sha256).toHex();
+        const QString profileRoot = QDir(APPLICATION->dataRoot()).filePath(QStringLiteral("bedrock-profiles/") + QString::fromLatin1(profileHash));
+        if (!QDir().mkpath(profileRoot)) {
+            QMessageBox::critical(this, tr("Profile storage unavailable"),
+                                  tr("Nexum could not create the storage folder for this Bedrock profile."));
+            return;
+        }
+
+        auto quotePowerShell = [](QString value) {
+            value.replace("'", "''");
+            return QStringLiteral("'") + value + QStringLiteral("'");
+        };
+
+        QString script = QString::fromUtf8(R"PS(
+$ErrorActionPreference = 'Stop'
+$target = [System.IO.Path]::GetFullPath(@@TARGET@@).TrimEnd([char]'\')
+$profileRoot = @@PROFILE@@
+$pkg = Get-AppxPackage -Name Microsoft.MinecraftUWP | Where-Object {
+    [System.IO.Path]::GetFullPath($_.InstallLocation).TrimEnd([char]'\') -ieq $target
+} | Select-Object -First 1
+if ($null -eq $pkg) { throw 'No registered Minecraft Bedrock package matches the selected folder.' }
+
+$manifest = Get-AppxPackageManifest -Package $pkg.PackageFullName
+$app = @($manifest.Package.Applications.Application)[0]
+if ($null -eq $app) { throw 'The package manifest does not contain an application entry.' }
+$processName = [System.IO.Path]::GetFileNameWithoutExtension([string]$app.Executable)
+if ([string]::IsNullOrWhiteSpace($processName)) { $processName = 'Minecraft.Windows' }
+
+if (Get-Process -Name $processName -ErrorAction SilentlyContinue) {
+    throw 'Minecraft Bedrock is already running. Close it before switching profiles.'
+}
+
+$packageData = Join-Path $env:LOCALAPPDATA ('Packages\' + $pkg.PackageFamilyName)
+if (-not (Test-Path -LiteralPath $packageData)) {
+    throw 'Windows app data for the registered Minecraft package could not be found.'
+}
+
+$folders = @('LocalState', 'RoamingState', 'LocalCache', 'Settings')
+$sessionRoot = Join-Path $env:TEMP ('NexumBedrock-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $sessionRoot -Force | Out-Null
+New-Item -ItemType Directory -Path $profileRoot -Force | Out-Null
+
+function Copy-Folder([string]$Source, [string]$Destination) {
+    if (Test-Path -LiteralPath $Destination) {
+        Remove-Item -LiteralPath $Destination -Recurse -Force
+    }
+    if (Test-Path -LiteralPath $Source) {
+        Copy-Item -LiteralPath $Source -Destination $Destination -Recurse -Force
+    }
+}
+
+try {
+    # Seed a new profile from the currently installed Bedrock data, preserving existing worlds.
+    if (-not (Test-Path -LiteralPath (Join-Path $profileRoot 'LocalState'))) {
+        foreach ($name in $folders) {
+            $source = Join-Path $packageData $name
+            $destination = Join-Path $profileRoot $name
+            if (Test-Path -LiteralPath $source) {
+                Copy-Item -LiteralPath $source -Destination $destination -Recurse -Force
+            }
+        }
+    }
+
+    # Save the current Windows-managed data, then stage this Nexum profile.
+    foreach ($name in $folders) {
+        $packageFolder = Join-Path $packageData $name
+        $backupFolder = Join-Path $sessionRoot $name
+        $profileFolder = Join-Path $profileRoot $name
+        if (Test-Path -LiteralPath $packageFolder) {
+            Copy-Item -LiteralPath $packageFolder -Destination $backupFolder -Recurse -Force
+        }
+        Copy-Folder $packageFolder $packageFolder
+        if (Test-Path -LiteralPath $profileFolder) {
+            Copy-Item -LiteralPath $profileFolder -Destination $packageFolder -Recurse -Force
+        }
+    }
+
+    Start-Process ('shell:AppsFolder\' + $pkg.PackageFamilyName + '!' + $app.Id)
+    $deadline = (Get-Date).AddSeconds(45)
+    $gameProcesses = @()
+    do {
+        Start-Sleep -Seconds 1
+        $gameProcesses = @(Get-Process -Name $processName -ErrorAction SilentlyContinue)
+    } while ($gameProcesses.Count -eq 0 -and (Get-Date) -lt $deadline)
+
+    if ($gameProcesses.Count -eq 0) {
+        throw 'Windows accepted the launch request, but the Bedrock process did not appear within 45 seconds.'
+    }
+
+    # Keep this helper alive until every process for this app has exited.
+    do {
+        Start-Sleep -Seconds 2
+        $gameProcesses = @(Get-Process -Name $processName -ErrorAction SilentlyContinue)
+    } while ($gameProcesses.Count -gt 0)
+}
+finally {
+    # Save the selected profile's latest data and restore the original Windows app data.
+    foreach ($name in $folders) {
+        $packageFolder = Join-Path $packageData $name
+        $profileFolder = Join-Path $profileRoot $name
+        $backupFolder = Join-Path $sessionRoot $name
+
+        if (Test-Path -LiteralPath $packageFolder) {
+            Copy-Folder $packageFolder $profileFolder
+            Remove-Item -LiteralPath $packageFolder -Recurse -Force
+        }
+        if (Test-Path -LiteralPath $backupFolder) {
+            Copy-Item -LiteralPath $backupFolder -Destination $packageFolder -Recurse -Force
+        }
+    }
+    Remove-Item -LiteralPath $sessionRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+)PS");
+        script.replace("@@TARGET@@", quotePowerShell(folder));
+        script.replace("@@PROFILE@@", quotePowerShell(profileRoot));
+
         const QByteArray encodedScript(reinterpret_cast<const char*>(script.utf16()), script.size() * 2);
         const QString encoded = QString::fromLatin1(encodedScript.toBase64());
-        const bool started = QProcess::startDetached("powershell.exe",
-                                                     { "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded });
-        if (!started) {
-            QMessageBox::critical(this, tr("Launch failed"), tr("Nexum could not start the Windows package activation process."));
-        } else {
-            m_status->setText(tr("Launch request sent to the registered Bedrock package."));
-        }
+        auto* process = new QProcess(APPLICATION);
+        m_profileRunner = process;
+        process->setProcessChannelMode(QProcess::MergedChannels);
+        connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+                [this, process, profileName = item->text()](int exitCode, QProcess::ExitStatus) {
+                    const QString output = QString::fromUtf8(process->readAll());
+                    m_profileRunner = nullptr;
+                    process->deleteLater();
+                    if (exitCode == 0) {
+                        m_status->setText(tr("Bedrock profile %1 closed. Its worlds and settings were saved.").arg(profileName));
+                    } else {
+                        QMessageBox::critical(this, tr("Bedrock profile session failed"),
+                                              tr("Nexum could not complete the Bedrock profile session. Check that Bedrock is closed, then inspect this error:\n\n%1")
+                                                  .arg(output.trimmed()));
+                    }
+                });
+        connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart) {
+                m_profileRunner = nullptr;
+                QMessageBox::critical(this, tr("Launch failed"),
+                                      tr("Nexum could not start PowerShell to manage the Bedrock profile."));
+                process->deleteLater();
+            }
+        });
+        process->start("powershell.exe", { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded });
+        m_status->setText(tr("Preparing isolated worlds and settings for %1…").arg(item->text()));
         return;
     }
 
     const QString executable = QDir(folder).filePath("Minecraft.Windows.exe");
     if (QFileInfo(executable).isFile()) {
+        QMessageBox::information(this, tr("Profile isolation unavailable"),
+                                 tr("This standalone executable does not expose the Windows Store app-data container. Nexum can launch it, but cannot safely isolate its worlds and settings yet."));
         if (!QProcess::startDetached(executable, {}, folder)) {
             QMessageBox::critical(this, tr("Launch failed"), tr("Windows could not start Minecraft.Windows.exe."));
         } else {
-            m_status->setText(tr("Launch request sent for %1.").arg(item->text()));
+            m_status->setText(tr("Launch request sent for %1. Profile data isolation is unavailable for this executable.").arg(item->text()));
         }
         return;
     }
@@ -255,7 +388,7 @@ void BedrockManagerDialog::launchSelected()
 #elif defined(Q_OS_MACOS)
     const QString appBundle = QDir(folder).filePath("Minecraft.app");
     if (QFileInfo(appBundle).isDir() && QProcess::startDetached("open", { appBundle })) {
-        m_status->setText(tr("Launch request sent for %1.").arg(item->text()));
+        m_status->setText(tr("Launch request sent for %1. Profile data isolation is unavailable for this app bundle.").arg(item->text()));
         return;
     }
     QMessageBox::warning(this, tr("Unsupported installation"),
@@ -263,7 +396,7 @@ void BedrockManagerDialog::launchSelected()
 #else
     const QString executable = QDir(folder).filePath("Minecraft");
     if (QFileInfo(executable).isFile() && QProcess::startDetached(executable, {}, folder)) {
-        m_status->setText(tr("Launch request sent for %1.").arg(item->text()));
+        m_status->setText(tr("Launch request sent for %1. Profile data isolation is unavailable for this executable.").arg(item->text()));
         return;
     }
     QMessageBox::warning(this, tr("Unsupported installation"),
