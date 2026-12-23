@@ -73,14 +73,17 @@ BedrockManagerDialog::BedrockManagerDialog(QWidget* parent) : QDialog(parent)
 
 void BedrockManagerDialog::loadProfiles()
 {
-    const QVariantMap profiles = APPLICATION->settings()->get("BedrockInstances").toMap();
+    auto settings = APPLICATION->settings();
+    settings->getOrRegisterSetting("BedrockInstances", QVariantMap());
+    settings->getOrRegisterSetting("BedrockInstallPath", QString());
+    const QVariantMap profiles = settings->get("BedrockInstances").toMap();
     for (auto it = profiles.cbegin(); it != profiles.cend(); ++it) {
         auto* item = new QListWidgetItem(it.key(), m_instances);
         item->setData(Qt::UserRole, it.value().toString());
     }
 
     if (m_instances->count() == 0) {
-        const QString savedPath = APPLICATION->settings()->get("BedrockInstallPath").toString();
+        const QString savedPath = settings->get("BedrockInstallPath").toString();
         if (!savedPath.isEmpty()) {
             auto* item = new QListWidgetItem(tr("Default"), m_instances);
             item->setData(Qt::UserRole, savedPath);
