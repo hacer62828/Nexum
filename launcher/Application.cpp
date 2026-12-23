@@ -1294,8 +1294,8 @@ bool Application::createSetupWizard()
     bool validWidgets = m_themeManager->isValidApplicationTheme(settings()->get("ApplicationTheme").toString());
     bool validIcons = m_themeManager->isValidIconTheme(settings()->get("IconTheme").toString());
     bool themeInterventionRequired = !validWidgets || !validIcons;
-    bool wizardRequired = expandedWizardRequired || accountWizardRequired || javaRequired || languageRequired
-                          || pasteInterventionRequired || themeInterventionRequired || askjava;
+    bool wizardRequired = expandedWizardRequired || accountWizardRequired || javaRequired || languageRequired ||
+                          pasteInterventionRequired || themeInterventionRequired || askjava;
     if (wizardRequired) {
         const bool darkMode = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
         // set default theme after going into theme wizard
