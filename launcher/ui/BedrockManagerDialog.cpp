@@ -296,7 +296,9 @@ try {
         if (Test-Path -LiteralPath $packageFolder) {
             Copy-Item -LiteralPath $packageFolder -Destination $backupFolder -Recurse -Force
         }
-        Copy-Folder $packageFolder $packageFolder
+        if (Test-Path -LiteralPath $packageFolder) {
+            Remove-Item -LiteralPath $packageFolder -Recurse -Force
+        }
         if (Test-Path -LiteralPath $profileFolder) {
             Copy-Item -LiteralPath $profileFolder -Destination $packageFolder -Recurse -Force
         }
