@@ -6,6 +6,7 @@
 class QLineEdit;
 class QLabel;
 class QListWidget;
+class QProcess;
 
 class BedrockManagerDialog final : public QDialog {
     Q_OBJECT
@@ -27,4 +28,5 @@ private:
     QLineEdit* m_pathEdit = nullptr;
     QListWidget* m_instances = nullptr;
     QLabel* m_status = nullptr;
+    QProcess* m_profileRunner = nullptr;
 };
