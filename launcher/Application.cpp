@@ -67,15 +67,14 @@
 #include "ui/pages/global/MinecraftPage.h"
 #include "ui/pages/global/PerformancePage.h"
 #include "ui/pages/global/ProxyPage.h"
-
 #include "ui/setupwizard/AutoJavaWizardPage.h"
 #include "ui/setupwizard/JavaWizardPage.h"
 #include "ui/setupwizard/LanguageWizardPage.h"
 #include "ui/setupwizard/LoginWizardPage.h"
+#include "ui/setupwizard/NexumPerformanceWizardPage.h"
+#include "ui/setupwizard/NexumWelcomeWizardPage.h"
 #include "ui/setupwizard/PasteWizardPage.h"
 #include "ui/setupwizard/SetupWizard.h"
-#include "ui/setupwizard/NexumWelcomeWizardPage.h"
-#include "ui/setupwizard/NexumPerformanceWizardPage.h"
 #include "ui/setupwizard/ThemeWizardPage.h"
 
 #include "ui/dialogs/CustomMessageBox.h"
@@ -1295,7 +1294,8 @@ bool Application::createSetupWizard()
     bool validWidgets = m_themeManager->isValidApplicationTheme(settings()->get("ApplicationTheme").toString());
     bool validIcons = m_themeManager->isValidIconTheme(settings()->get("IconTheme").toString());
     bool themeInterventionRequired = !validWidgets || !validIcons;
-    bool wizardRequired = expandedWizardRequired || accountWizardRequired || javaRequired || languageRequired || pasteInterventionRequired || themeInterventionRequired || askjava;
+    bool wizardRequired = expandedWizardRequired || accountWizardRequired || javaRequired || languageRequired ||
+                          pasteInterventionRequired || themeInterventionRequired || askjava;
     if (wizardRequired) {
         const bool darkMode = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
         // set default theme after going into theme wizard

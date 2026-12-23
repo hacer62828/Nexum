@@ -26,6 +26,15 @@ jobs:
         with:
           submodules: "true"
 
+      # The imported repository has .gitmodules but no gitlink entries,
+      # so actions/checkout cannot populate these dependency directories.
+      - name: Restore required source dependencies
+        shell: bash
+        run: |
+          mkdir -p cmake libraries
+          git clone --depth 1 https://github.com/microsoft/vcpkg.git cmake/vcpkg
+          git clone --depth 1 https://github.com/PrismLauncher/libnbtplusplus.git libraries/libnbtplusplus
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:

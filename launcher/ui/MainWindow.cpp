@@ -43,6 +43,7 @@
 #include "FileSystem.h"
 
 #include "MainWindow.h"
+#include "BedrockManagerDialog.h"
 #include "ui_MainWindow.h"
 
 #include <QDir>
@@ -148,6 +149,18 @@ QString profileInUseFilter(const QString& profile, bool used)
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+
+    // Keep the existing launcher as Nexum-Java and expose Bedrock as an independent manager.
+    auto* editionsMenu = ui->menuBar->addMenu(tr("Editions"));
+    auto* javaEditionAction = editionsMenu->addAction(tr("Nexum-Java"));
+    javaEditionAction->setCheckable(true);
+    javaEditionAction->setChecked(true);
+    javaEditionAction->setEnabled(false);
+    auto* bedrockEditionAction = editionsMenu->addAction(tr("Nexum-Bedrock"));
+    connect(bedrockEditionAction, &QAction::triggered, this, [this] {
+        BedrockManagerDialog dialog(this);
+        dialog.exec();
+    });
 
     setWindowIcon(APPLICATION->logo());
     setWindowTitle(APPLICATION->applicationDisplayName());
