@@ -263,6 +263,7 @@ if (-not (Test-Path -LiteralPath $packageData)) {
 }
 
 $folders = @('LocalState', 'RoamingState', 'LocalCache', 'Settings')
+$loadedFolders = @()
 $sessionRoot = Join-Path $env:TEMP ('NexumBedrock-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $sessionRoot -Force | Out-Null
 New-Item -ItemType Directory -Path $profileRoot -Force | Out-Null
@@ -301,7 +302,10 @@ try {
         }
         if (Test-Path -LiteralPath $profileFolder) {
             Copy-Item -LiteralPath $profileFolder -Destination $packageFolder -Recurse -Force
+        } else {
+            New-Item -ItemType Directory -Path $packageFolder -Force | Out-Null
         }
+        $loadedFolders += $name
     }
 
     Start-Process ('shell:AppsFolder\' + $pkg.PackageFamilyName + '!' + $app.Id)
@@ -329,9 +333,11 @@ finally {
         $profileFolder = Join-Path $profileRoot $name
         $backupFolder = Join-Path $sessionRoot $name
 
-        if (Test-Path -LiteralPath $packageFolder) {
-            Copy-Folder $packageFolder $profileFolder
-            Remove-Item -LiteralPath $packageFolder -Recurse -Force
+        if ($loadedFolders -contains $name) {
+            if (Test-Path -LiteralPath $packageFolder) {
+                Copy-Folder $packageFolder $profileFolder
+                Remove-Item -LiteralPath $packageFolder -Recurse -Force
+            }
         }
         if (Test-Path -LiteralPath $backupFolder) {
             Copy-Item -LiteralPath $backupFolder -Destination $packageFolder -Recurse -Force
