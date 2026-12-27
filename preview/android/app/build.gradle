@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace "com.hacer62828.nexumpreview"
-    compileSdk 37
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.hacer62828.nexumpreview"
