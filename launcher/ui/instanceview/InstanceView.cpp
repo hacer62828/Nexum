@@ -44,6 +44,9 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QCoreApplication>
+#include <QDir>
+#include <QPixmap>
 #include <QPersistentModelIndex>
 #include <QScrollBar>
 #include <QtMath>
@@ -448,6 +451,15 @@ void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
 
     QPainter painter(this->viewport());
 
+    // Optional portable background: place nexum-background.jpg beside the executable.
+    const QString backgroundPath = QDir(QCoreApplication::applicationDirPath()).filePath("nexum-background.jpg");
+    const QPixmap background(backgroundPath);
+    if (!background.isNull()) {
+        const QRect area = viewport()->rect();
+        const QPixmap scaled = background.scaled(area.size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        painter.drawPixmap(QPoint((area.width() - scaled.width()) / 2, (area.height() - scaled.height()) / 2), scaled);
+        painter.fillRect(area, QColor(0, 0, 0, 65));
+    }
     if (m_cat) {
         m_cat->paint(&painter, this->viewport()->rect());
     }
