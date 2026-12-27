@@ -345,6 +345,47 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         creditLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         creditLabel->setStyleSheet("color: palette(mid); font-size: 10px; padding: 2px 4px;");
         instancePanelLayout->addWidget(creditLabel);
+        // Persistent navigation rail; use the existing actions so dialogs and
+        // account/instance state continue to be handled by the launcher.
+        auto* sidebar = new QWidget(ui->centralWidget);
+        sidebar->setObjectName("nexumSidebar");
+        sidebar->setFixedWidth(190);
+        sidebar->setStyleSheet(
+            "QWidget#nexumSidebar { background: #17191c; }"
+            "QWidget#nexumSidebar QToolButton { color: #e4e6e8; background: transparent;"
+            " text-align: left; padding: 12px; border: none; font-size: 15px; }"
+            "QWidget#nexumSidebar QToolButton:hover { background: #303438; }");
+        auto* nav = new QVBoxLayout(sidebar);
+        nav->setContentsMargins(8, 12, 8, 8);
+        nav->setSpacing(4);
+        auto addNav = [sidebar, nav](const QString& label, QAction* action) {
+            auto* button = new QToolButton(sidebar);
+            button->setText(label);
+            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            button->setIcon(action->icon());
+            button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+            QObject::connect(button, &QToolButton::clicked, action, &QAction::trigger);
+            QObject::connect(action, &QAction::changed, button, [button, action] { button->setEnabled(action->isEnabled()); });
+            button->setEnabled(action->isEnabled());
+            nav->addWidget(button);
+        };
+        addNav(tr("Accounts"), ui->actionManageAccounts);
+        addNav(tr("Add instance"), ui->actionAddInstance);
+        auto* instancesButton = new QToolButton(sidebar);
+        instancesButton->setText(tr("Instances"));
+        instancesButton->setIcon(ui->actionEditInstance->icon());
+        instancesButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        instancesButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        instancesButton->setStyleSheet("background: #303438; border-left: 3px solid #36d399;");
+        connect(instancesButton, &QToolButton::clicked, view, [view] { view->setFocus(); });
+        nav->addWidget(instancesButton);
+        addNav(tr("Skins"), ui->actionManageSkins);
+        addNav(tr("Edit / Mods"), ui->actionEditInstance);
+        addNav(tr("Settings"), ui->actionSettings);
+        nav->addStretch();
+        ui->horizontalLayout->addWidget(sidebar);
+        ui->mainToolBar->hide();
+        ui->instanceToolBar->hide();
         ui->horizontalLayout->addWidget(instancePanel);
     }
     // The cat background
