@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#17191d">
   <title>Nexum Preview</title>
   <style>
@@ -198,6 +198,25 @@
       .instance-art:before { left:15px; }
       .state { font-size:7px; }
     }
+  
+    /* Desktop-style canvas, scaled to fit the phone in landscape. */
+    html, body { width:100%; height:100%; overflow:hidden; }
+    .app { position:absolute; width:1200px; height:650px; transform-origin:top left; flex-direction:row; }
+    .sidebar { width:196px; flex:0 0 196px; padding:16px 0; gap:0; border:0; background:rgba(20,25,29,.94); }
+    .account-row { padding:0 14px 20px; }
+    .account { background:transparent; padding:0; }
+    .account-copy strong { font-size:15px; }
+    .account-copy span { display:none; }
+    .nav { flex-direction:column; gap:0; overflow:visible; }
+    .nav button { width:100%; min-height:51px; padding:12px 20px; justify-content:flex-start; font-size:17px; gap:14px; border-radius:0; }
+    .nav button.active { border-left:5px solid #35c985; border-bottom:0; padding-left:15px; background:rgba(0,0,0,.4); }
+    .nav-icon { display:inline-block; width:24px; font-size:21px; }
+    .page { padding:32px 26px; }
+    h1 { font-size:30px; margin:0 0 25px; }
+    .group-title { font-size:16px; font-weight:700; margin:16px 0 10px; }
+    .empty-group { background:rgba(0,0,0,.48); padding:22px; color:#d5d9de; font-size:16px; width:82%; }
+    .add-button { align-self:flex-start; margin-top:22px; }
+    .app { background:linear-gradient(0deg,rgba(0,0,0,.18),rgba(0,0,0,.12)),url("nexum-world.jpg") center/cover no-repeat,#20242a; }
   </style>
 </head>
 <body>
@@ -210,8 +229,8 @@
         </button>
         <button class="gear" type="button" disabled aria-label="Settings are view only">⚙</button>
       </div>
-      <div class="divider"></div>
-      <div class="section-label">LIBRARY</div>
+      
+      
       <nav class="nav" aria-label="Nexum sections">
         <button type="button" data-page="home"><span class="nav-icon">⌂</span>Home</button>
         <button type="button" data-page="instances" class="active"><span class="nav-icon">▦</span>Instances</button>
@@ -219,53 +238,18 @@
         <button type="button" data-page="mods"><span class="nav-icon">▤</span>Mods</button>
         <button type="button" data-page="settings"><span class="nav-icon">⚙</span>Settings</button>
       </nav>
-      <div class="sidebar-footer">Made by hacer62828</div>
+      
     </aside>
 
     <main class="main">
       <section class="page active" id="instances">
-        <div class="page-heading">
-          <h1>Instances</h1>
-          <span class="preview-tag">PREVIEW</span>
-          <span class="spacer"></span>
-          <button class="add-button" type="button" disabled>＋ Add Instance</button>
-        </div>
-
-        <div class="cards">
-          <article class="instance-card selected" tabindex="0" aria-label="Preview instance Nexum Fabric">
-            <div class="instance-art"></div>
-            <div class="instance-copy">
-              <h2>Nexum Fabric</h2>
-              <p>Minecraft · Fabric · Example profile</p>
-            </div>
-            <span class="state">READY</span>
-          </article>
-          <article class="instance-card" tabindex="0" aria-label="Preview instance Vanilla Survival">
-            <div class="instance-art vanilla"></div>
-            <div class="instance-copy">
-              <h2>Vanilla Survival</h2>
-              <p>Minecraft · Vanilla · Example profile</p>
-            </div>
-            <span class="state">READY</span>
-          </article>
-          <article class="instance-card" tabindex="0" aria-label="Preview instance Modded Test">
-            <div class="instance-art test"></div>
-            <div class="instance-copy">
-              <h2>Modded Test</h2>
-              <p>Minecraft · Fabric · Example profile</p>
-            </div>
-            <span class="state">READY</span>
-          </article>
-        </div>
-
-        <div class="spacer"></div>
-        <div class="actions">
-          <button class="play-button" type="button" disabled>▶ &nbsp; PLAY</button>
-          <button class="edit-button" type="button" disabled>Edit Instance</button>
-          <button class="more-button" type="button" disabled>More actions　⌄</button>
-        </div>
-        <p class="hint">UI preview only. Example instances are shown; no game, account, or launcher actions are connected.</p>
-      </section>
+<h1>Instances</h1>
+<div class="group-title">JAVA EDITION INSTANCES</div>
+<div class="empty-group">No Java instances yet.</div>
+<div class="group-title">BEDROCK EDITION INSTANCES</div>
+<div class="empty-group">No Bedrock instances yet.</div>
+<button class="add-button" type="button" disabled>＋ Add Instance</button>
+</section>
 
       <section class="page" id="home">
         <div class="home-content">
@@ -297,6 +281,14 @@
 
   <script>
     (() => {
+      const app = document.querySelector(".app");
+      function fit() {
+        const s = Math.min(innerWidth / 1200, innerHeight / 650);
+        app.style.transform = "scale(" + s + ")";
+        app.style.left = ((innerWidth - 1200*s)/2) + "px";
+        app.style.top = ((innerHeight - 650*s)/2) + "px";
+      }
+      window.addEventListener("resize", fit); fit();
       const buttons = Array.from(document.querySelectorAll(".nav [data-page]"));
       const pages = Array.from(document.querySelectorAll(".page"));
       function showPage(name) {
