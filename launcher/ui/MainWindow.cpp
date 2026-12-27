@@ -461,7 +461,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         proxymodel->sort(0);
         connect(proxymodel, &InstanceProxyModel::dataChanged, this, &MainWindow::instanceDataChanged);
 
-        connect(view, &QAbstractItemView::clicked, this, [this, delegate](const QModelIndex& index) {
+        connect(view, &QAbstractItemView::clicked, this, [this](const QModelIndex& index) {
             if (!index.isValid()) return;
             const QRect card = view->visualRect(index).adjusted(0, 0, -1, -6);
             const QPoint pos = view->viewport()->mapFromGlobal(QCursor::pos());

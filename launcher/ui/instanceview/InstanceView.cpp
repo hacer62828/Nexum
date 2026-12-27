@@ -452,10 +452,10 @@ void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
     QPainter painter(this->viewport());
 
     // Embedded by the launcher resource collection; no sidecar image is needed.
-    static const QPixmap background(QStringLiteral(":/backgrounds/nexum-world.jpg"));
-    if (!background.isNull()) {
+    static const QPixmap nexumWallpaper(QStringLiteral(":/backgrounds/nexum-world.jpg"));
+    if (!nexumWallpaper.isNull()) {
         const QRect area = viewport()->rect();
-        const QPixmap scaled = background.scaled(area.size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        const QPixmap scaled = nexumWallpaper.scaled(area.size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
         painter.drawPixmap(QPoint((area.width() - scaled.width()) / 2, (area.height() - scaled.height()) / 2), scaled);
         painter.fillRect(area, QColor(0, 0, 0, 65));
     }
