@@ -57,66 +57,45 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
 
     const QRect card = opt.rect.adjusted(0, 0, -1, -6);
     const bool selected = (opt.state & QStyle::State_Selected);
-    const QColor cardFill(9, 12, 16, selected ? 218 : 188);
-    painter->setPen(QPen(selected ? QColor(50, 211, 150, 230) : QColor(255, 255, 255, 28), selected ? 2 : 1));
-    painter->setBrush(cardFill);
-    painter->drawRoundedRect(card, 9, 9);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(QColor(0, 0, 0, selected ? 205 : 175));
+    painter->drawRect(card);
 
     const QRect imageRect(card.left() + 12, card.top() + 12, 150, card.height() - 24);
-    painter->setPen(Qt::NoPen);
-    painter->setBrush(QColor(0, 0, 0, 90));
-    painter->drawRoundedRect(imageRect, 5, 5);
-    opt.icon.paint(painter, imageRect.adjusted(3, 3, -3, -3), Qt::AlignCenter,
-                   (opt.state & QStyle::State_Enabled) ? QIcon::Normal : QIcon::Disabled,
-                   (opt.state & QStyle::State_Open) ? QIcon::On : QIcon::Off);
-
+    opt.icon.paint(painter, imageRect, Qt::AlignCenter, QIcon::Normal, QIcon::Off);
     auto* instance = static_cast<BaseInstance*>(index.data(InstanceList::InstancePointerRole).value<void*>());
-    const int textLeft = imageRect.right() + 18;
-    const int rightInfoWidth = 128;
-    const int textWidth = qMax(100, card.right() - textLeft - rightInfoWidth - 22);
-    const QRect titleRect(textLeft, card.top() + 20, textWidth, 32);
-    const QRect subtitleRect(textLeft, titleRect.bottom() + 5, textWidth, 25);
-
-    QString title = opt.text;
-    if (title.isEmpty())
-        title = index.data(Qt::DisplayRole).toString();
-
+    const int left = imageRect.right() + 14;
+    const QRect play = playRect(card);
+    const QRect edit = editRect(card);
+    const int width = qMax(0, play.left() - left - 12);
     QFont titleFont = opt.font;
     titleFont.setBold(true);
     titleFont.setPointSize(qMax(12, titleFont.pointSize() + 2));
     painter->setFont(titleFont);
     painter->setPen(QColor(248, 249, 250));
-    painter->drawText(titleRect, Qt::AlignVCenter | Qt::AlignLeft,
-                      painter->fontMetrics().elidedText(title, Qt::ElideRight, titleRect.width()));
-
-    QString details = instance ? instance->getStatusbarDescription() : QString();
-    if (details.isEmpty())
-        details = QObject::tr("Minecraft instance");
+    painter->drawText(QRect(left, card.top() + 17, width, 30), Qt::AlignLeft | Qt::AlignVCenter,
+                      painter->fontMetrics().elidedText(opt.text, Qt::ElideRight, width));
     QFont detailFont = opt.font;
     detailFont.setPointSize(qMax(9, detailFont.pointSize()));
     painter->setFont(detailFont);
-    painter->setPen(QColor(216, 221, 226, 225));
-    painter->drawText(subtitleRect, Qt::AlignVCenter | Qt::AlignLeft,
-                      painter->fontMetrics().elidedText(details, Qt::ElideRight, subtitleRect.width()));
+    painter->setPen(QColor(207, 211, 214));
+    const QString details = instance ? instance->getStatusbarDescription() : QString();
+    painter->drawText(QRect(left, card.top() + 49, width, 48), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, details);
 
-    QString stateText;
-    QColor stateColor(190, 198, 205);
-    if (instance && instance->isRunning()) {
-        stateText = QObject::tr("RUNNING");
-        stateColor = QColor(69, 211, 145);
-    } else if (instance && (instance->hasCrashed() || instance->hasVersionBroken())) {
-        stateText = QObject::tr("NEEDS ATTENTION");
-        stateColor = QColor(255, 173, 91);
-    } else {
-        stateText = QObject::tr("READY");
-    }
-    const QRect stateRect(card.right() - rightInfoWidth - 4, card.top() + 15, rightInfoWidth, 24);
-    QFont stateFont = opt.font;
-    stateFont.setBold(true);
-    stateFont.setPointSize(qMax(8, stateFont.pointSize() - 1));
-    painter->setFont(stateFont);
-    painter->setPen(stateColor);
-    painter->drawText(stateRect, Qt::AlignRight | Qt::AlignVCenter, stateText);
+    auto drawButton = [painter](const QRect& rect, const QColor& fill, const QString& label) {
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(fill);
+        painter->drawRect(rect);
+        painter->setPen(QColor(245, 247, 248));
+        painter->drawText(rect, Qt::AlignCenter, label);
+    };
+    QFont buttonFont = opt.font;
+    buttonFont.setBold(true);
+    painter->setFont(buttonFont);
+    drawButton(play, QColor(34, 150, 95), QObject::tr("▶  PLAY"));
+    buttonFont.setBold(false);
+    painter->setFont(buttonFont);
+    drawButton(edit, QColor(38, 40, 42), QObject::tr("⚙  Edit Instance"));
 
     painter->restore();
 }

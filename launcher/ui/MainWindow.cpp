@@ -43,6 +43,7 @@
 #include "FileSystem.h"
 
 #include "MainWindow.h"
+#include <QCursor>
 #include "ui_MainWindow.h"
 
 #include <QDir>
@@ -296,25 +297,22 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     {
         auto* sidebar = new QWidget(ui->centralWidget);
         sidebar->setObjectName(QStringLiteral("nexumSidebar"));
-        sidebar->setFixedWidth(208);
+        sidebar->setFixedWidth(250);
         sidebar->setStyleSheet(
-            "QWidget#nexumSidebar { background:#17191d; color:#e7e9ec; }"
-            "QToolButton#nexumNavButton { color:#d5d9de; background:transparent; border:0;"
-            " text-align:left; padding:12px 14px; border-radius:7px; font-size:14px; }"
-            "QToolButton#nexumNavButton:hover { background:#292d33; color:white; }"
-            "QToolButton#nexumNavButton[active=\"true\"] { background:#2b3036;"
-            " color:white; border-left:3px solid #35c985; padding-left:11px; }"
-            "QToolButton#nexumAccountButton { color:#f1f3f5; background:#202329; border:0;"
-            " text-align:left; padding:8px; border-radius:8px; }"
-            "QToolButton#nexumAccountButton:hover { background:#2b3036; }"
-            "QToolButton#nexumGearButton { color:#e4e6e8; background:transparent; border:0;"
-            " border-radius:7px; padding:8px; }"
-            "QToolButton#nexumGearButton:hover { background:#30353c; }"
+            "QWidget#nexumSidebar { background:rgba(19,24,27,235); color:#e7e9ec; }"
+            "QToolButton#nexumNavButton { color:#b5bbbd; background:transparent; border:0;"
+            " text-align:left; padding:16px 22px; border-radius:0; font-size:18px; }"
+            "QToolButton#nexumNavButton:hover { background:rgba(0,0,0,75); color:white; }"
+            "QToolButton#nexumNavButton[active=\"true\"] { background:rgba(0,0,0,100);"
+            " color:white; border-left:5px solid #329b59; padding-left:17px; }"
+            "QToolButton#nexumAccountButton { color:#f1f3f5; background:transparent; border:0;"
+            " text-align:left; padding:8px; font-size:15px; }"
+            "QToolButton#nexumGearButton { color:#e4e6e8; background:transparent; border:0; padding:8px; }"
         );
 
         auto* sidebarLayout = new QVBoxLayout(sidebar);
         sidebarLayout->setContentsMargins(10, 12, 10, 12);
-        sidebarLayout->setSpacing(6);
+        sidebarLayout->setSpacing(0);
 
         auto* accountRow = new QWidget(sidebar);
         auto* accountLayout = new QHBoxLayout(accountRow);
@@ -349,21 +347,21 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         auto* separator = new QFrame(sidebar);
         separator->setFrameShape(QFrame::HLine);
         separator->setStyleSheet("color:#30343a; background:#30343a; max-height:1px;");
-        sidebarLayout->addWidget(separator);
+        separator->hide();
 
         auto* navigationLabel = new QLabel(tr("LIBRARY"), sidebar);
         navigationLabel->setStyleSheet("color:#858c95; font-size:10px; font-weight:700; padding:10px 8px 3px;");
-        sidebarLayout->addWidget(navigationLabel);
+        navigationLabel->hide();
 
         auto addNavButton = [sidebar, sidebarLayout](const QString& label, const QIcon& icon, const QString& objectName) {
             auto* button = new QToolButton(sidebar);
             button->setObjectName(objectName);
             button->setText(label);
             button->setIcon(icon);
-            button->setIconSize(QSize(19, 19));
+            button->setIconSize(QSize(26, 26));
             button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
             button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-            button->setMinimumHeight(44);
+            button->setMinimumHeight(64);
             sidebarLayout->addWidget(button);
             return button;
         };
@@ -377,7 +375,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         sidebarLayout->addStretch(1);
         auto* creditLabel = new QLabel(tr("Made by hacer62828"), sidebar);
         creditLabel->setStyleSheet("color:#777f89; font-size:10px; padding:6px 8px;");
-        sidebarLayout->addWidget(creditLabel);
+        creditLabel->hide();
 
         auto* contentStack = new QStackedWidget(ui->centralWidget);
         auto* homePage = new QWidget(contentStack);
@@ -417,7 +415,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         instancePanel->setObjectName(QStringLiteral("nexumInstancesPage"));
         instancePanel->setStyleSheet("QWidget#nexumInstancesPage { background:transparent; }");
         auto* instancePanelLayout = new QVBoxLayout(instancePanel);
-        instancePanelLayout->setContentsMargins(24, 18, 24, 14);
+        instancePanelLayout->setContentsMargins(28, 32, 24, 14);
         instancePanelLayout->setSpacing(12);
 
         auto* headingRow = new QWidget(instancePanel);
@@ -434,7 +432,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         connect(addInstanceButton, &QPushButton::clicked, ui->actionAddInstance, &QAction::trigger);
         headingLayout->addWidget(headingLabel);
         headingLayout->addStretch(1);
-        headingLayout->addWidget(addInstanceButton);
+        addInstanceButton->hide(); // Keep the heading clean; Add remains available from Home.
         instancePanelLayout->addWidget(headingRow);
 
         view = new InstanceView(instancePanel);
@@ -463,6 +461,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         proxymodel->sort(0);
         connect(proxymodel, &InstanceProxyModel::dataChanged, this, &MainWindow::instanceDataChanged);
 
+        connect(view, &QAbstractItemView::clicked, this, [this, delegate](const QModelIndex& index) {
+            if (!index.isValid()) return;
+            const QRect card = view->visualRect(index).adjusted(0, 0, -1, -6);
+            const QPoint pos = view->viewport()->mapFromGlobal(QCursor::pos());
+            if (ListViewDelegate::playRect(card).contains(pos))
+                ui->actionLaunchInstance->trigger();
+            else if (ListViewDelegate::editRect(card).contains(pos))
+                ui->actionEditInstance->trigger();
+        });
         view->setModel(proxymodel);
         view->setSourceOfGroupCollapseStatus(
             [](const QString& groupName) -> bool { return APPLICATION->instances()->isGroupCollapsed(groupName); });
@@ -528,7 +535,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         actionLayout->addWidget(editButton);
         actionLayout->addWidget(moreButton);
         actionLayout->addStretch(1);
-        instancePanelLayout->addWidget(actionBar);
+        actionBar->hide(); // Actions are displayed on each instance card.
 
         contentStack->addWidget(homePage);
         contentStack->addWidget(instancePanel);

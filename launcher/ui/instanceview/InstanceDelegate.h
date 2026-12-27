@@ -26,6 +26,8 @@ class ListViewDelegate : public QStyledItemDelegate {
     virtual ~ListViewDelegate() {}
 
     void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
+    static QRect playRect(const QRect& rect) { return QRect(rect.right() - 310, rect.top() + (rect.height() - 42) / 2, 140, 42); }
+    static QRect editRect(const QRect& rect) { return QRect(rect.right() - 162, rect.top() + (rect.height() - 42) / 2, 144, 42); }
     QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override;
     void updateEditorGeometry(QWidget* editor, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
     QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
