@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#17191d">
+  <title>Nexum Preview</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --sidebar: #17191d;
+      --surface: rgba(9, 12, 16, .86);
+      --surface-strong: rgba(9, 12, 16, .94);
+      --text: #f4f6f8;
+      --muted: #b5bdc6;
+      --faint: #858c95;
+      --line: rgba(255,255,255,.12);
+      --green: #2eae70;
+      --green-bright: #35c985;
+    }
+    * { box-sizing: border-box; }
+    html, body { width:100%; height:100%; margin:0; overflow:hidden; background:#17191d; }
+    body {
+      color:var(--text);
+      font-family: Roboto, "Segoe UI", Arial, sans-serif;
+      -webkit-font-smoothing:antialiased;
+    }
+    button { font:inherit; }
+    .app {
+      width:100%; height:100%;
+      display:flex;
+      background:
+        linear-gradient(90deg, rgba(14,17,21,.34), rgba(13,16,20,.62)),
+        linear-gradient(0deg, rgba(12,15,19,.52), rgba(12,15,19,.18)),
+        url("nexum-world.jpg") center center / cover no-repeat,
+        #20242a;
+    }
+    .sidebar {
+      width:208px; flex:0 0 208px; min-height:0;
+      display:flex; flex-direction:column; gap:6px;
+      padding:12px 10px;
+      background:var(--sidebar);
+      border-right:1px solid rgba(255,255,255,.06);
+      z-index:2;
+    }
+    .account-row { display:flex; align-items:center; gap:4px; padding-bottom:8px; }
+    .account {
+      min-width:0; flex:1; display:flex; align-items:center; gap:10px;
+      padding:8px; border:0; border-radius:8px; text-align:left;
+      background:#202329; color:#f1f3f5;
+    }
+    .account-icon {
+      width:34px; height:34px; flex:0 0 34px; border-radius:8px;
+      display:grid; place-items:center; color:#e7ecef;
+      background:#30363d; font-size:19px;
+    }
+    .account-copy { min-width:0; display:flex; flex-direction:column; gap:2px; }
+    .account-copy strong { font-size:12px; font-weight:650; }
+    .account-copy span { font-size:10px; color:#9ba3ad; }
+    .gear {
+      width:36px; height:36px; border:0; border-radius:7px;
+      color:#e4e6e8; background:transparent; font-size:20px;
+    }
+    .divider { height:1px; background:#30343a; margin:0 2px 6px; }
+    .section-label {
+      color:var(--faint); font-size:10px; font-weight:800;
+      letter-spacing:1.15px; padding:10px 8px 3px;
+    }
+    .nav { display:flex; flex-direction:column; gap:4px; }
+    .nav button {
+      min-height:44px; width:100%; display:flex; align-items:center; gap:13px;
+      padding:10px 14px; border:0; border-radius:7px;
+      background:transparent; color:#d5d9de; text-align:left; font-size:14px;
+    }
+    .nav button.active {
+      background:#2b3036; color:white; border-left:3px solid var(--green-bright);
+      padding-left:11px;
+    }
+    .nav-icon { width:20px; text-align:center; font-size:17px; color:#c2c9d0; }
+    .sidebar-footer { margin-top:auto; padding:6px 8px; font-size:10px; color:#777f89; }
+    .main { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+    .page { display:none; flex:1; min-height:0; overflow:auto; padding:20px 24px 14px; }
+    .page.active { display:flex; flex-direction:column; }
+    .page-heading { display:flex; align-items:center; gap:12px; margin:0 0 12px; }
+    h1 { font-size:28px; line-height:1.2; margin:0; font-weight:750; letter-spacing:-.6px; }
+    .preview-tag {
+      border:1px solid rgba(53,201,133,.4); color:#8ce3b9;
+      background:rgba(35,120,82,.2); padding:4px 8px; border-radius:5px;
+      font-size:9px; font-weight:800; letter-spacing:1px;
+    }
+    .spacer { flex:1; }
+    .add-button, .primary-button {
+      border:0; border-radius:6px; background:var(--green); color:white;
+      padding:9px 14px; font-size:12px; font-weight:750; white-space:nowrap;
+    }
+    .cards { display:flex; flex-direction:column; gap:10px; min-height:0; overflow:auto; padding:2px 2px 8px; }
+    .instance-card {
+      min-height:104px; display:flex; align-items:center; gap:12px;
+      padding:12px; border-radius:9px;
+      background:var(--surface); border:1px solid rgba(255,255,255,.13);
+      box-shadow:0 8px 22px rgba(0,0,0,.12);
+      transition:border-color .15s, background .15s;
+    }
+    .instance-card.selected { border:2px solid rgba(53,201,133,.85); padding:11px; background:var(--surface-strong); }
+    .instance-art {
+      width:88px; height:72px; flex:0 0 88px; border-radius:6px;
+      position:relative; overflow:hidden; display:grid; place-items:center;
+      background:
+        linear-gradient(135deg, rgba(255,255,255,.12), transparent 50%),
+        linear-gradient(155deg,#42764d 0 34%,#76533a 35% 62%,#252a31 63%);
+      border:1px solid rgba(255,255,255,.13);
+    }
+    .instance-art:before {
+      content:""; position:absolute; width:31px; height:31px; top:14px; left:28px;
+      background:linear-gradient(135deg,#83b66b 0 50%,#4b7848 50%);
+      border:3px solid rgba(20,33,24,.55); box-shadow:7px 7px 0 rgba(0,0,0,.18);
+      transform:rotate(0deg);
+    }
+    .instance-art.vanilla { background:linear-gradient(160deg,#6e99ae 0 36%,#588c54 37% 55%,#44372d 56%); }
+    .instance-art.vanilla:before { background:linear-gradient(135deg,#b8b8b0 0 50%,#81847c 51%); }
+    .instance-art.test { background:linear-gradient(160deg,#28394f 0 40%,#5f735a 41% 58%,#24272f 59%); }
+    .instance-art.test:before { background:linear-gradient(135deg,#9b75bf 0 50%,#604b83 51%); }
+    .instance-copy { min-width:0; flex:1; }
+    .instance-copy h2 { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:0 0 7px; font-size:16px; font-weight:750; }
+    .instance-copy p { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:0; font-size:11px; color:#d0d5da; }
+    .state {
+      flex:0 0 auto; align-self:flex-start; margin-left:auto; padding:5px 7px;
+      border-radius:4px; background:rgba(255,255,255,.07); color:#cbd2d8;
+      font-size:9px; font-weight:850; letter-spacing:.6px;
+    }
+    .actions { display:flex; align-items:center; gap:8px; padding:12px 2px 0; border-top:1px solid rgba(255,255,255,.1); }
+    .actions button { min-height:40px; }
+    .play-button {
+      padding:9px 18px; border:0; border-radius:6px;
+      background:#22965f; color:rgba(255,255,255,.62);
+      font-weight:850; font-size:12px; letter-spacing:.4px;
+    }
+    .edit-button {
+      border:1px solid rgba(255,255,255,.24); border-radius:6px;
+      padding:9px 14px; color:#d2d7dc; background:rgba(23,26,30,.8); font-size:12px;
+    }
+    .more-button { border:0; background:transparent; color:#d0d5da; padding:9px 10px; font-size:12px; }
+    button:disabled { opacity:.67; cursor:default; }
+    .hint { margin:10px 2px 0; color:#aab3bc; font-size:10px; line-height:1.4; }
+    .home-content { max-width:620px; margin:auto 0; }
+    .home-content h1 { font-size:32px; margin-bottom:10px; }
+    .home-content p { margin:0 0 20px; color:var(--muted); font-size:14px; }
+    .home-actions { display:flex; flex-wrap:wrap; gap:10px; }
+    .secondary-button {
+      background:rgba(48,54,61,.9); color:#f3f5f7;
+      border:1px solid #484f58; border-radius:7px; padding:10px 18px; font-size:13px;
+    }
+    .placeholder-panel {
+      margin-top:12px; padding:18px; border-radius:9px;
+      border:1px solid rgba(255,255,255,.12); background:rgba(9,12,16,.78);
+      color:#c4cbd2; font-size:13px; line-height:1.5;
+    }
+    @media (max-width:680px) {
+      .app { flex-direction:column; }
+      .sidebar {
+        width:100%; flex:0 0 auto; min-height:auto; gap:4px;
+        padding:8px 10px 6px; border-right:0; border-bottom:1px solid rgba(255,255,255,.08);
+      }
+      .account-row { padding-bottom:4px; }
+      .section-label, .divider, .sidebar-footer { display:none; }
+      .nav {
+        flex-direction:row; gap:3px; overflow-x:auto; scrollbar-width:none;
+        padding:2px 0 0;
+      }
+      .nav::-webkit-scrollbar { display:none; }
+      .nav button {
+        min-width:0; min-height:40px; flex:1 0 auto; width:auto;
+        justify-content:center; gap:6px; padding:8px 9px; font-size:11px;
+      }
+      .nav button.active { padding-left:6px; border-left:0; border-bottom:2px solid var(--green-bright); }
+      .nav-icon { width:auto; font-size:14px; }
+      .page { padding:18px 14px 12px; }
+      h1 { font-size:24px; }
+      .page-heading { gap:8px; margin-bottom:12px; }
+      .preview-tag { margin-left:auto; }
+      .add-button { padding:9px 10px; font-size:11px; }
+      .instance-card { min-height:92px; gap:9px; padding:9px; }
+      .instance-card.selected { padding:8px; }
+      .instance-art { width:67px; height:62px; flex-basis:67px; }
+      .instance-art:before { width:25px; height:25px; left:20px; top:13px; }
+      .instance-copy h2 { font-size:14px; }
+      .instance-copy p { font-size:10px; }
+      .state { font-size:8px; padding:4px 5px; }
+      .actions { gap:6px; }
+      .play-button { padding:9px 12px; font-size:11px; }
+      .edit-button { padding:9px 10px; font-size:11px; }
+      .more-button { padding:9px 6px; font-size:11px; }
+    }
+    @media (max-width:370px) {
+      .nav button { padding-left:7px; padding-right:7px; }
+      .nav-icon { display:none; }
+      .instance-art { width:56px; flex-basis:56px; }
+      .instance-art:before { left:15px; }
+      .state { font-size:7px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="account-row">
+        <button class="account" type="button" disabled aria-label="Accounts are not available in preview">
+          <span class="account-icon">◉</span>
+          <span class="account-copy"><strong>No accounts added!</strong><span>Offline UI preview</span></span>
+        </button>
+        <button class="gear" type="button" disabled aria-label="Settings are view only">⚙</button>
+      </div>
+      <div class="divider"></div>
+      <div class="section-label">LIBRARY</div>
+      <nav class="nav" aria-label="Nexum sections">
+        <button type="button" data-page="home"><span class="nav-icon">⌂</span>Home</button>
+        <button type="button" data-page="instances" class="active"><span class="nav-icon">▦</span>Instances</button>
+        <button type="button" data-page="skins"><span class="nav-icon">◇</span>Skins</button>
+        <button type="button" data-page="mods"><span class="nav-icon">▤</span>Mods</button>
+        <button type="button" data-page="settings"><span class="nav-icon">⚙</span>Settings</button>
+      </nav>
+      <div class="sidebar-footer">Made by hacer62828</div>
+    </aside>
+
+    <main class="main">
+      <section class="page active" id="instances">
+        <div class="page-heading">
+          <h1>Instances</h1>
+          <span class="preview-tag">PREVIEW</span>
+          <span class="spacer"></span>
+          <button class="add-button" type="button" disabled>＋ Add Instance</button>
+        </div>
+
+        <div class="cards">
+          <article class="instance-card selected" tabindex="0" aria-label="Preview instance Nexum Fabric">
+            <div class="instance-art"></div>
+            <div class="instance-copy">
+              <h2>Nexum Fabric</h2>
+              <p>Minecraft · Fabric · Example profile</p>
+            </div>
+            <span class="state">READY</span>
+          </article>
+          <article class="instance-card" tabindex="0" aria-label="Preview instance Vanilla Survival">
+            <div class="instance-art vanilla"></div>
+            <div class="instance-copy">
+              <h2>Vanilla Survival</h2>
+              <p>Minecraft · Vanilla · Example profile</p>
+            </div>
+            <span class="state">READY</span>
+          </article>
+          <article class="instance-card" tabindex="0" aria-label="Preview instance Modded Test">
+            <div class="instance-art test"></div>
+            <div class="instance-copy">
+              <h2>Modded Test</h2>
+              <p>Minecraft · Fabric · Example profile</p>
+            </div>
+            <span class="state">READY</span>
+          </article>
+        </div>
+
+        <div class="spacer"></div>
+        <div class="actions">
+          <button class="play-button" type="button" disabled>▶ &nbsp; PLAY</button>
+          <button class="edit-button" type="button" disabled>Edit Instance</button>
+          <button class="more-button" type="button" disabled>More actions　⌄</button>
+        </div>
+        <p class="hint">UI preview only. Example instances are shown; no game, account, or launcher actions are connected.</p>
+      </section>
+
+      <section class="page" id="home">
+        <div class="home-content">
+          <h1>Welcome to Nexum</h1>
+          <p>Your Minecraft instances, all in one place.</p>
+          <div class="home-actions">
+            <button type="button" class="primary-button" data-go="instances">Open Instances</button>
+            <button type="button" class="secondary-button" disabled>Add an Instance</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="page" id="skins">
+        <div class="page-heading"><h1>Skins</h1><span class="preview-tag">PREVIEW</span></div>
+        <div class="placeholder-panel">Skin management is part of the desktop launcher. This preview shows the navigation layout only.</div>
+      </section>
+
+      <section class="page" id="mods">
+        <div class="page-heading"><h1>Mods</h1><span class="preview-tag">PREVIEW</span></div>
+        <div class="placeholder-panel">Mod management is part of the desktop launcher. This preview shows the navigation layout only.</div>
+      </section>
+
+      <section class="page" id="settings">
+        <div class="page-heading"><h1>Settings</h1><span class="preview-tag">PREVIEW</span></div>
+        <div class="placeholder-panel">Settings are not connected in this view-only Android preview.</div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const buttons = Array.from(document.querySelectorAll(".nav [data-page]"));
+      const pages = Array.from(document.querySelectorAll(".page"));
+      function showPage(name) {
+        pages.forEach(page => page.classList.toggle("active", page.id === name));
+        buttons.forEach(button => button.classList.toggle("active", button.dataset.page === name));
+      }
+      buttons.forEach(button => button.addEventListener("click", () => showPage(button.dataset.page)));
+      document.querySelectorAll("[data-go]").forEach(button =>
+        button.addEventListener("click", () => showPage(button.dataset.go))
+      );
+      document.querySelectorAll(".instance-card").forEach(card => {
+        const select = () => {
+          document.querySelectorAll(".instance-card").forEach(item => item.classList.remove("selected"));
+          card.classList.add("selected");
+        };
+        card.addEventListener("click", select);
+        card.addEventListener("keydown", event => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            select();
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
