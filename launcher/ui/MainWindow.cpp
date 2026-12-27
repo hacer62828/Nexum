@@ -69,6 +69,9 @@
 #include <QProgressDialog>
 #include <QShortcut>
 #include <QStatusBar>
+#include <QStackedWidget>
+#include <QPushButton>
+#include <QFrame>
 #include <QTextEdit>
 #include <QToolBar>
 #include <QToolButton>
@@ -289,17 +292,165 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         connect(secretEventFilter, &KonamiCode::triggered, this, &MainWindow::konamiTriggered);
     }
 
-    // Create the instance list widget
+    // Build the Nexum interface around the existing launcher actions and model.
     {
-        view = new InstanceView(ui->centralWidget);
+        auto* sidebar = new QWidget(ui->centralWidget);
+        sidebar->setObjectName(QStringLiteral("nexumSidebar"));
+        sidebar->setFixedWidth(208);
+        sidebar->setStyleSheet(
+            "QWidget#nexumSidebar { background:#17191d; color:#e7e9ec; }"
+            "QToolButton#nexumNavButton { color:#d5d9de; background:transparent; border:0;"
+            " text-align:left; padding:12px 14px; border-radius:7px; font-size:14px; }"
+            "QToolButton#nexumNavButton:hover { background:#292d33; color:white; }"
+            "QToolButton#nexumNavButton[active=\"true\"] { background:#2b3036;"
+            " color:white; border-left:3px solid #35c985; padding-left:11px; }"
+            "QToolButton#nexumAccountButton { color:#f1f3f5; background:#202329; border:0;"
+            " text-align:left; padding:8px; border-radius:8px; }"
+            "QToolButton#nexumAccountButton:hover { background:#2b3036; }"
+            "QToolButton#nexumGearButton { color:#e4e6e8; background:transparent; border:0;"
+            " border-radius:7px; padding:8px; }"
+            "QToolButton#nexumGearButton:hover { background:#30353c; }"
+        );
 
+        auto* sidebarLayout = new QVBoxLayout(sidebar);
+        sidebarLayout->setContentsMargins(10, 12, 10, 12);
+        sidebarLayout->setSpacing(6);
+
+        auto* accountRow = new QWidget(sidebar);
+        auto* accountLayout = new QHBoxLayout(accountRow);
+        accountLayout->setContentsMargins(0, 0, 0, 8);
+        accountLayout->setSpacing(4);
+
+        auto* accountButton = new QToolButton(accountRow);
+        accountButton->setObjectName(QStringLiteral("nexumAccountButton"));
+        accountButton->setText(ui->actionAccountsButton->text());
+        accountButton->setIcon(ui->actionAccountsButton->icon());
+        accountButton->setIconSize(QSize(34, 34));
+        accountButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        accountButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        accountButton->setMenu(ui->accountsMenu);
+        accountButton->setPopupMode(QToolButton::InstantPopup);
+        connect(ui->actionAccountsButton, &QAction::changed, accountButton, [accountButton, this] {
+            accountButton->setText(ui->actionAccountsButton->text());
+            accountButton->setIcon(ui->actionAccountsButton->icon());
+        });
+
+        auto* gearButton = new QToolButton(accountRow);
+        gearButton->setObjectName(QStringLiteral("nexumGearButton"));
+        gearButton->setIcon(ui->actionSettings->icon());
+        gearButton->setToolTip(ui->actionSettings->text());
+        gearButton->setIconSize(QSize(20, 20));
+        connect(gearButton, &QToolButton::clicked, ui->actionSettings, &QAction::trigger);
+
+        accountLayout->addWidget(accountButton, 1);
+        accountLayout->addWidget(gearButton, 0);
+        sidebarLayout->addWidget(accountRow);
+
+        auto* separator = new QFrame(sidebar);
+        separator->setFrameShape(QFrame::HLine);
+        separator->setStyleSheet("color:#30343a; background:#30343a; max-height:1px;");
+        sidebarLayout->addWidget(separator);
+
+        auto* navigationLabel = new QLabel(tr("LIBRARY"), sidebar);
+        navigationLabel->setStyleSheet("color:#858c95; font-size:10px; font-weight:700; padding:10px 8px 3px;");
+        sidebarLayout->addWidget(navigationLabel);
+
+        auto addNavButton = [sidebar, sidebarLayout](const QString& label, const QIcon& icon, const QString& objectName) {
+            auto* button = new QToolButton(sidebar);
+            button->setObjectName(objectName);
+            button->setText(label);
+            button->setIcon(icon);
+            button->setIconSize(QSize(19, 19));
+            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+            button->setMinimumHeight(44);
+            sidebarLayout->addWidget(button);
+            return button;
+        };
+
+        auto* homeButton = addNavButton(tr("Home"), ui->actionAbout->icon(), QStringLiteral("nexumNavButton"));
+        auto* instancesButton = addNavButton(tr("Instances"), ui->actionEditInstance->icon(), QStringLiteral("nexumNavButton"));
+        auto* skinsButton = addNavButton(tr("Skins"), ui->actionManageSkins->icon(), QStringLiteral("nexumNavButton"));
+        auto* modsButton = addNavButton(tr("Mods"), ui->actionViewCentralModsFolder->icon(), QStringLiteral("nexumNavButton"));
+        auto* settingsButton = addNavButton(tr("Settings"), ui->actionSettings->icon(), QStringLiteral("nexumNavButton"));
+
+        sidebarLayout->addStretch(1);
+        auto* creditLabel = new QLabel(tr("Made by hacer62828"), sidebar);
+        creditLabel->setStyleSheet("color:#777f89; font-size:10px; padding:6px 8px;");
+        sidebarLayout->addWidget(creditLabel);
+
+        auto* contentStack = new QStackedWidget(ui->centralWidget);
+        auto* homePage = new QWidget(contentStack);
+        homePage->setObjectName(QStringLiteral("nexumHomePage"));
+        homePage->setStyleSheet(
+            "QWidget#nexumHomePage { background:#20242a; }"
+            "QLabel#nexumHomeTitle { color:#f4f6f8; font-size:30px; font-weight:700; }"
+            "QLabel#nexumHomeDescription { color:#b5bdc6; font-size:14px; }"
+        );
+        auto* homeLayout = new QVBoxLayout(homePage);
+        homeLayout->setContentsMargins(44, 44, 44, 44);
+        homeLayout->setSpacing(18);
+        auto* homeTitle = new QLabel(tr("Welcome to Nexum"), homePage);
+        homeTitle->setObjectName(QStringLiteral("nexumHomeTitle"));
+        auto* homeDescription = new QLabel(tr("Your Minecraft instances, all in one place."), homePage);
+        homeDescription->setObjectName(QStringLiteral("nexumHomeDescription"));
+        auto* homeOpenInstances = new QPushButton(tr("Open Instances"), homePage);
+        homeOpenInstances->setMinimumSize(180, 44);
+        homeOpenInstances->setStyleSheet(
+            "QPushButton { background:#2eae70; color:white; border:0; border-radius:7px; padding:10px 18px; font-weight:700; }"
+            "QPushButton:hover { background:#38c27f; }"
+        );
+        auto* homeAddInstance = new QPushButton(tr("Add an Instance"), homePage);
+        homeAddInstance->setMinimumSize(180, 42);
+        homeAddInstance->setStyleSheet(
+            "QPushButton { background:#30363d; color:#f3f5f7; border:1px solid #484f58; border-radius:7px; padding:9px 18px; }"
+            "QPushButton:hover { background:#3a424c; }"
+        );
+        homeLayout->addWidget(homeTitle);
+        homeLayout->addWidget(homeDescription);
+        homeLayout->addSpacing(12);
+        homeLayout->addWidget(homeOpenInstances, 0, Qt::AlignLeft);
+        homeLayout->addWidget(homeAddInstance, 0, Qt::AlignLeft);
+        homeLayout->addStretch(1);
+
+        auto* instancePanel = new QWidget(contentStack);
+        instancePanel->setObjectName(QStringLiteral("nexumInstancesPage"));
+        instancePanel->setStyleSheet("QWidget#nexumInstancesPage { background:transparent; }");
+        auto* instancePanelLayout = new QVBoxLayout(instancePanel);
+        instancePanelLayout->setContentsMargins(24, 18, 24, 14);
+        instancePanelLayout->setSpacing(12);
+
+        auto* headingRow = new QWidget(instancePanel);
+        auto* headingLayout = new QHBoxLayout(headingRow);
+        headingLayout->setContentsMargins(0, 0, 0, 4);
+        auto* headingLabel = new QLabel(tr("Instances"), headingRow);
+        headingLabel->setStyleSheet("font-size:28px; font-weight:700; color:#f5f7f9;");
+        auto* addInstanceButton = new QPushButton(tr("+  Add Instance"), headingRow);
+        addInstanceButton->setMinimumHeight(38);
+        addInstanceButton->setStyleSheet(
+            "QPushButton { background:#2eae70; color:white; border:0; border-radius:6px; padding:8px 14px; font-weight:700; }"
+            "QPushButton:hover { background:#38c27f; }"
+        );
+        connect(addInstanceButton, &QPushButton::clicked, ui->actionAddInstance, &QAction::trigger);
+        headingLayout->addWidget(headingLabel);
+        headingLayout->addStretch(1);
+        headingLayout->addWidget(addInstanceButton);
+        instancePanelLayout->addWidget(headingRow);
+
+        view = new InstanceView(instancePanel);
         view->setSelectionMode(QAbstractItemView::SingleSelection);
-        // FIXME: leaks ListViewDelegate
         auto delegate = new ListViewDelegate(this);
         view->setItemDelegate(delegate);
         view->setFrameShape(QFrame::NoFrame);
-        // do not show ugly blue border on the mac
         view->setAttribute(Qt::WA_MacShowFocusRect, false);
+        view->setStyleSheet(
+            "QAbstractItemView { background:transparent; color:#f4f5f6; border:0; outline:0; }"
+            "QScrollBar:vertical { width:8px; background:transparent; margin:2px; }"
+            "QScrollBar::handle:vertical { background:rgba(255,255,255,75); border-radius:4px; min-height:24px; }"
+            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }"
+        );
+        view->viewport()->setAttribute(Qt::WA_TranslucentBackground);
+        view->viewport()->setAutoFillBackground(false);
         connect(delegate, &ListViewDelegate::textChanged, this, &MainWindow::handleInstanceRename);
 
         view->installEventFilter(this);
@@ -316,77 +467,101 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         view->setSourceOfGroupCollapseStatus(
             [](const QString& groupName) -> bool { return APPLICATION->instances()->isGroupCollapsed(groupName); });
         connect(view, &InstanceView::groupStateChanged, APPLICATION->instances(), &InstanceList::on_GroupStateChanged);
-        auto* instancePanel = new QWidget(ui->centralWidget);
-        auto* instancePanelLayout = new QVBoxLayout(instancePanel);
-        instancePanelLayout->setContentsMargins(8, 8, 8, 8);
-        instancePanelLayout->setSpacing(8);
-        instancePanelLayout->addWidget(view);
+        instancePanelLayout->addWidget(view, 1);
 
-        auto* instanceActionsButton = new QToolButton(instancePanel);
-        instanceActionsButton->setText(tr("Instance actions"));
-        instanceActionsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        instanceActionsButton->setPopupMode(QToolButton::InstantPopup);
-        auto* instanceActionsMenu = new QMenu(instanceActionsButton);
-        instanceActionsMenu->addAction(ui->actionLaunchInstance);
-        instanceActionsMenu->addAction(ui->actionKillInstance);
-        instanceActionsMenu->addSeparator();
-        instanceActionsMenu->addAction(ui->actionEditInstance);
-        instanceActionsMenu->addAction(ui->actionRenameInstance);
-        instanceActionsMenu->addAction(ui->actionChangeInstGroup);
-        instanceActionsMenu->addAction(ui->actionChangeInstIcon);
-        instanceActionsMenu->addAction(ui->actionViewSelectedInstFolder);
-        instanceActionsMenu->addAction(ui->actionExportInstance);
-        instanceActionsMenu->addAction(ui->actionCopyInstance);
-        instanceActionsMenu->addAction(ui->actionDeleteInstance);
-        instanceActionsMenu->addAction(ui->actionCreateInstanceShortcut);
-        instanceActionsButton->setMenu(instanceActionsMenu);
-        instancePanelLayout->addWidget(instanceActionsButton, 0, Qt::AlignLeft);
-        auto* creditLabel = new QLabel(tr("Made by hacer62828"), instancePanel);
-        creditLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        creditLabel->setStyleSheet("color: palette(mid); font-size: 10px; padding: 2px 4px;");
-        instancePanelLayout->addWidget(creditLabel);
-        // Persistent navigation rail; use the existing actions so dialogs and
-        // account/instance state continue to be handled by the launcher.
-        auto* sidebar = new QWidget(ui->centralWidget);
-        sidebar->setObjectName("nexumSidebar");
-        sidebar->setFixedWidth(190);
-        sidebar->setStyleSheet(
-            "QWidget#nexumSidebar { background: #17191c; }"
-            "QWidget#nexumSidebar QToolButton { color: #e4e6e8; background: transparent;"
-            " text-align: left; padding: 12px; border: none; font-size: 15px; }"
-            "QWidget#nexumSidebar QToolButton:hover { background: #303438; }");
-        auto* nav = new QVBoxLayout(sidebar);
-        nav->setContentsMargins(8, 12, 8, 8);
-        nav->setSpacing(4);
-        auto addNav = [sidebar, nav](const QString& label, QAction* action) {
-            auto* button = new QToolButton(sidebar);
-            button->setText(label);
-            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-            button->setIcon(action->icon());
-            button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-            QObject::connect(button, &QToolButton::clicked, action, &QAction::trigger);
-            QObject::connect(action, &QAction::changed, button, [button, action] { button->setEnabled(action->isEnabled()); });
+        auto* actionBar = new QWidget(instancePanel);
+        auto* actionLayout = new QHBoxLayout(actionBar);
+        actionLayout->setContentsMargins(0, 2, 0, 0);
+        actionLayout->setSpacing(8);
+
+        auto* playButton = new QPushButton(tr("▶  PLAY"), actionBar);
+        playButton->setObjectName(QStringLiteral("nexumPlayButton"));
+        playButton->setMinimumSize(142, 42);
+        playButton->setStyleSheet(
+            "QPushButton#nexumPlayButton { background:#22965f; color:white; border:0; border-radius:6px; padding:9px 18px; font-weight:800; }"
+            "QPushButton#nexumPlayButton:hover { background:#2ab475; }"
+            "QPushButton#nexumPlayButton:disabled { background:#48534d; color:#aab3ae; }"
+        );
+        connect(playButton, &QPushButton::clicked, ui->actionLaunchInstance, &QAction::trigger);
+
+        auto* editButton = new QPushButton(tr("Edit Instance"), actionBar);
+        editButton->setMinimumSize(142, 42);
+        editButton->setStyleSheet(
+            "QPushButton { background:rgba(23,26,30,220); color:#f0f2f4; border:1px solid rgba(255,255,255,45);"
+            " border-radius:6px; padding:9px 16px; }"
+            "QPushButton:hover { background:#343a42; }"
+            "QPushButton:disabled { color:#7e858e; }"
+        );
+        connect(editButton, &QPushButton::clicked, ui->actionEditInstance, &QAction::trigger);
+
+        auto* moreButton = new QToolButton(actionBar);
+        moreButton->setText(tr("More actions"));
+        moreButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        moreButton->setPopupMode(QToolButton::InstantPopup);
+        auto* moreMenu = new QMenu(moreButton);
+        moreMenu->addAction(ui->actionKillInstance);
+        moreMenu->addSeparator();
+        moreMenu->addAction(ui->actionRenameInstance);
+        moreMenu->addAction(ui->actionChangeInstGroup);
+        moreMenu->addAction(ui->actionChangeInstIcon);
+        moreMenu->addAction(ui->actionViewSelectedInstFolder);
+        moreMenu->addAction(ui->actionExportInstance);
+        moreMenu->addAction(ui->actionCopyInstance);
+        moreMenu->addAction(ui->actionDeleteInstance);
+        moreMenu->addAction(ui->actionCreateInstanceShortcut);
+        moreButton->setMenu(moreMenu);
+        moreButton->setStyleSheet(
+            "QToolButton { color:#e0e4e8; background:transparent; border:0; padding:10px 12px; }"
+            "QToolButton:hover { background:rgba(255,255,255,24); border-radius:6px; }"
+        );
+
+        auto syncActionButton = [](QPushButton* button, QAction* action) {
             button->setEnabled(action->isEnabled());
-            nav->addWidget(button);
+            QObject::connect(action, &QAction::changed, button, [button, action] {
+                button->setEnabled(action->isEnabled());
+            });
         };
-        addNav(tr("Accounts"), ui->actionManageAccounts);
-        addNav(tr("Add instance"), ui->actionAddInstance);
-        auto* instancesButton = new QToolButton(sidebar);
-        instancesButton->setText(tr("Instances"));
-        instancesButton->setIcon(ui->actionEditInstance->icon());
-        instancesButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        instancesButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        instancesButton->setStyleSheet("background: #303438; border-left: 3px solid #36d399;");
-        connect(instancesButton, &QToolButton::clicked, view, [view] { view->setFocus(); });
-        nav->addWidget(instancesButton);
-        addNav(tr("Skins"), ui->actionManageSkins);
-        addNav(tr("Edit / Mods"), ui->actionEditInstance);
-        addNav(tr("Settings"), ui->actionSettings);
-        nav->addStretch();
+        syncActionButton(playButton, ui->actionLaunchInstance);
+        syncActionButton(editButton, ui->actionEditInstance);
+
+        actionLayout->addWidget(playButton);
+        actionLayout->addWidget(editButton);
+        actionLayout->addWidget(moreButton);
+        actionLayout->addStretch(1);
+        instancePanelLayout->addWidget(actionBar);
+
+        contentStack->addWidget(homePage);
+        contentStack->addWidget(instancePanel);
+        contentStack->setCurrentWidget(instancePanel);
+
+        auto setNavigationState = [homeButton, instancesButton](bool homeActive) {
+            homeButton->setProperty("active", homeActive);
+            instancesButton->setProperty("active", !homeActive);
+            homeButton->style()->unpolish(homeButton);
+            homeButton->style()->polish(homeButton);
+            instancesButton->style()->unpolish(instancesButton);
+            instancesButton->style()->polish(instancesButton);
+        };
+        connect(homeButton, &QToolButton::clicked, this, [contentStack, homePage, setNavigationState] {
+            contentStack->setCurrentWidget(homePage);
+            setNavigationState(true);
+        });
+        connect(instancesButton, &QToolButton::clicked, this, [contentStack, instancePanel, setNavigationState] {
+            contentStack->setCurrentWidget(instancePanel);
+            setNavigationState(false);
+        });
+        connect(homeOpenInstances, &QPushButton::clicked, instancesButton, &QToolButton::click);
+        connect(homeAddInstance, &QPushButton::clicked, ui->actionAddInstance, &QAction::trigger);
+        connect(skinsButton, &QToolButton::clicked, ui->actionManageSkins, &QAction::trigger);
+        connect(modsButton, &QToolButton::clicked, ui->actionViewCentralModsFolder, &QAction::trigger);
+        connect(settingsButton, &QToolButton::clicked, ui->actionSettings, &QAction::trigger);
+        setNavigationState(false);
+
         ui->horizontalLayout->addWidget(sidebar);
+        ui->horizontalLayout->addWidget(contentStack, 1);
         ui->mainToolBar->hide();
         ui->instanceToolBar->hide();
-        ui->horizontalLayout->addWidget(instancePanel);
+        ui->menuBar->hide();
     }
     // The cat background
     {

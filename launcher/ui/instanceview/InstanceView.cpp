@@ -260,7 +260,7 @@ int InstanceView::contentWidth() const
 
 int InstanceView::itemWidth() const
 {
-    return m_itemWidth;
+    return qMax(1, contentWidth() - 2 * m_spacing);
 }
 
 void InstanceView::mousePressEvent(QMouseEvent* event)
@@ -451,9 +451,8 @@ void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
 
     QPainter painter(this->viewport());
 
-    // Optional portable background: place nexum-background.jpg beside the executable.
-    const QString backgroundPath = QDir(QCoreApplication::applicationDirPath()).filePath("nexum-background.jpg");
-    const QPixmap background(backgroundPath);
+    // Embedded by the launcher resource collection; no sidecar image is needed.
+    static const QPixmap background(QStringLiteral(":/backgrounds/nexum-world.jpg"));
     if (!background.isNull()) {
         const QRect area = viewport()->rect();
         const QPixmap scaled = background.scaled(area.size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
@@ -725,6 +724,7 @@ QRect InstanceView::geometryRect(const QModelIndex& index) const
     out.setTop(cat->verticalPosition() + cat->headerHeight() + 5 + cat->rowTopOf(index));
     out.setLeft(m_spacing + x * (itemWidth() + m_spacing));
     out.setSize(itemDelegate()->sizeHint(option, index));
+    out.setWidth(itemWidth());
     m_geometryCache.insert(row, new QRect(out));
     return out;
 }
